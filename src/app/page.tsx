@@ -89,14 +89,8 @@ export default function Home() {
 							</span>
 						</h1>
 
-						<p className="mx-auto mb-8 max-w-3xl text-lg text-muted-foreground sm:text-xl">
-							Create light and dark shadcn/ui themes, preview them against real
-							components, and publish them as 1Sat Ordinals. Every indexed theme
-							receives a stable registry URL for the standard shadcn CLI. Themes
-							can also link immutable fonts, patterns, and wallpapers while
-							keeping authorship and asset relationships verifiable on-chain.
-							Published packages remain portable across compatible apps and
-							resolve from the same immutable origin through ordinary HTTPS.
+						<p className="mx-auto mb-8 max-w-2xl text-lg text-muted-foreground sm:text-xl">
+							Ownable, cross-site theming. Buy, Sell, Create.
 						</p>
 
 						<div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
