@@ -26,6 +26,7 @@ import { getOrdfsUrl } from "@/lib/ordfs";
 import { bundleItemsToPackage, publishPackage } from "@/lib/package-builder";
 // Import and re-export pricing constants
 import { PRISM_PASS_COLLECTION_ID, PRISM_PASS_DISCOUNT } from "@/lib/pricing";
+import { AUTH_TOKEN_HEADER, signedTarget } from "@/lib/request-token";
 import {
 	getDepositAddress,
 	getIdentityKey,
@@ -36,6 +37,7 @@ import {
 	inscribeTheme as walletInscribeTheme,
 	sendPayment as walletSendPayment,
 } from "@/lib/wallet-actions";
+import { DEPOSIT_KEY, signRequest } from "@/lib/wallet-auth";
 import {
 	type Addresses,
 	fetchOrdinalsMetadata,
@@ -51,11 +53,7 @@ export { PRISM_PASS_COLLECTION_ID, PRISM_PASS_DISCOUNT };
  * Maps from @1sat/react's WalletStatus to a superset that includes "not-installed" and "error".
  */
 export type WalletStatus =
-	| "not-installed"
-	| "disconnected"
-	| "connecting"
-	| "connected"
-	| "error";
+	"not-installed" | "disconnected" | "connecting" | "connected" | "error";
 
 export interface OwnedTheme {
 	theme: ThemeToken;
@@ -146,6 +144,12 @@ export interface MintCollectionItemConfig {
 	rarityLabel?: string;
 }
 
+interface OwnerRequest {
+	method?: "GET" | "POST" | "PATCH" | "DELETE";
+	body?: string;
+	signal?: AbortSignal;
+}
+
 interface WalletContextValue {
 	status: WalletStatus;
 	error: string | null;
@@ -198,6 +202,8 @@ interface WalletContextValue {
 		amountSatoshis: number,
 	) => Promise<SendBsvResult | null>;
 	isSending: boolean;
+	/** Fetches one of the user's own drafts, or their storage, signed as theirs. */
+	ownerFetch: (path: string, init?: OwnerRequest) => Promise<Response>;
 	addPendingTheme: (theme: ThemeToken, origin: string) => void;
 	/** Inscribe multiple items in a single transaction (multi-output bundle) */
 	inscribeBundle: (items: BundleItem[]) => Promise<BundleInscribeResult | null>;
@@ -705,6 +711,30 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 		[wallet, fetchWalletInfo],
 	);
 
+	const ownerFetch = useCallback(
+		async (
+			path: string,
+			{ method = "GET", body = "", signal }: OwnerRequest = {},
+		) => {
+			if (!wallet) throw new Error("Wallet not connected");
+			return fetch(path, {
+				method,
+				headers: {
+					...(body && { "Content-Type": "application/json" }),
+					[AUTH_TOKEN_HEADER]: await signRequest(
+						wallet,
+						DEPOSIT_KEY,
+						signedTarget(method, path),
+						body,
+					),
+				},
+				body: body || undefined,
+				signal,
+			});
+		},
+		[wallet],
+	);
+
 	// Add a theme to pending state (optimistic ownership before the indexer
 	// confirms). `origin` is the theme's stable origin outpoint — the same key
 	// GorillaPool reports — so the merge effect dedupes once it's indexed. The
@@ -804,6 +834,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			isListing,
 			sendPayment: sendPaymentAction,
 			isSending,
+			ownerFetch,
 			addPendingTheme,
 			inscribeBundle,
 			mintCollectionItem,
@@ -831,6 +862,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			isListing,
 			sendPaymentAction,
 			isSending,
+			ownerFetch,
 			addPendingTheme,
 			inscribeBundle,
 			mintCollectionItem,

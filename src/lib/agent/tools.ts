@@ -388,7 +388,7 @@ export const setIconSetParams = tool({
 			.max(6)
 			.optional()
 			.describe("Stroke width in px"),
-		padding: z.number().min(0).max(12).optional().describe("Padding in px"),
+		padding: z.number().min(0).max(8).optional().describe("Padding in px"),
 		size: z
 			.union([z.literal(16), z.literal(20), z.literal(24)])
 			.optional()
@@ -416,7 +416,7 @@ export const setIconSetPadding = tool({
 	description:
 		"Set the icon set padding. Only works when the user is in the Icon Studio.",
 	inputSchema: z.object({
-		padding: z.number().min(0).max(12).describe("Padding in px"),
+		padding: z.number().min(0).max(8).describe("Padding in px"),
 	}),
 });
 
@@ -549,7 +549,7 @@ export const generateIconSet = tool({
 			.object({
 				style: z.enum(["outline", "solid"]).optional(),
 				strokeWidth: z.number().min(0.5).max(6).optional(),
-				padding: z.number().min(0).max(12).optional(),
+				padding: z.number().min(0).max(8).optional(),
 				size: z.union([z.literal(16), z.literal(20), z.literal(24)]).optional(),
 			})
 			.optional()

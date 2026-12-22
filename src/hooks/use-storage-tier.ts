@@ -24,7 +24,7 @@ interface StorageUsageWithTierInfo extends StorageUsage {
 }
 
 export function useStorageTier() {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, ownerFetch } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const [usage, setUsage] = useState<StorageUsageWithTierInfo | null>(null);
@@ -44,7 +44,7 @@ export function useStorageTier() {
 		setError(null);
 
 		try {
-			const response = await fetch(`/api/user/storage?userId=${ordAddress}`);
+			const response = await ownerFetch("/api/user/storage");
 			if (!response.ok) {
 				throw new Error("Failed to fetch storage usage");
 			}
@@ -60,7 +60,7 @@ export function useStorageTier() {
 		} finally {
 			setLoading(false);
 		}
-	}, [isConnected, ordAddress]);
+	}, [isConnected, ordAddress, ownerFetch]);
 
 	// Auto-fetch on wallet connect
 	useEffect(() => {

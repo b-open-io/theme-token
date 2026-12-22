@@ -21,7 +21,7 @@ export interface PatternDraft {
 }
 
 export function usePatternDrafts() {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, ownerFetch } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const isCloudEnabled = isConnected && !!ordAddress;
@@ -42,11 +42,10 @@ export function usePatternDrafts() {
 		setLoading(true);
 		try {
 			const params = new URLSearchParams({
-				userId: ordAddress,
 				type: "pattern",
 			});
 
-			const response = await fetch(`/api/drafts?${params}`);
+			const response = await ownerFetch(`/api/drafts?${params}`);
 			if (!response.ok) throw new Error("Failed to fetch drafts");
 
 			const data = await response.json();
@@ -84,7 +83,7 @@ export function usePatternDrafts() {
 		} finally {
 			setLoading(false);
 		}
-	}, [ordAddress]);
+	}, [ordAddress, ownerFetch]);
 
 	// Fetch on wallet connect
 	useEffect(() => {
@@ -106,11 +105,9 @@ export function usePatternDrafts() {
 			if (!ordAddress) return null;
 
 			try {
-				const response = await fetch("/api/drafts", {
+				const response = await ownerFetch("/api/drafts", {
 					method: "POST",
-					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						userId: ordAddress,
 						type: "pattern",
 						name: name || "Untitled Pattern",
 						base64: btoa(svg),
@@ -151,7 +148,7 @@ export function usePatternDrafts() {
 				return null;
 			}
 		},
-		[ordAddress, usage],
+		[ordAddress, usage, ownerFetch],
 	);
 
 	/**
@@ -163,11 +160,10 @@ export function usePatternDrafts() {
 
 			try {
 				const params = new URLSearchParams({
-					userId: ordAddress,
 					type: "pattern",
 				});
 
-				const response = await fetch(`/api/drafts/${id}?${params}`, {
+				const response = await ownerFetch(`/api/drafts/${id}?${params}`, {
 					method: "DELETE",
 				});
 
@@ -185,7 +181,7 @@ export function usePatternDrafts() {
 				return false;
 			}
 		},
-		[ordAddress, usage],
+		[ordAddress, usage, ownerFetch],
 	);
 
 	return {

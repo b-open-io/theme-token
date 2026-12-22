@@ -6,11 +6,7 @@ export const maxDuration = 120;
 
 type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:2";
 type WallpaperStyle =
-	| "photorealistic"
-	| "artistic"
-	| "abstract"
-	| "minimal"
-	| "3d-render";
+	"photorealistic" | "artistic" | "abstract" | "minimal" | "3d-render";
 
 interface ThemeContext {
 	name: string;

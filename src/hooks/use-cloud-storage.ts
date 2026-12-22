@@ -37,7 +37,7 @@ interface CreateDraftInput {
 }
 
 export function useCloudStorage({ type }: UseCloudStorageOptions) {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, ownerFetch } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const [drafts, setDrafts] = useState<DraftMetadata[]>([]);
@@ -59,11 +59,10 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 
 		try {
 			const params = new URLSearchParams({
-				userId: ordAddress,
 				type,
 			});
 
-			const response = await fetch(`/api/drafts?${params}`);
+			const response = await ownerFetch(`/api/drafts?${params}`);
 			if (!response.ok) {
 				throw new Error("Failed to fetch drafts");
 			}
@@ -80,7 +79,7 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 		} finally {
 			setLoading(false);
 		}
-	}, [isConnected, ordAddress, type]);
+	}, [isConnected, ordAddress, type, ownerFetch]);
 
 	/**
 	 * Create a new draft
@@ -96,11 +95,9 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 			setError(null);
 
 			try {
-				const response = await fetch("/api/drafts", {
+				const response = await ownerFetch("/api/drafts", {
 					method: "POST",
-					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						userId: ordAddress,
 						type,
 						...input,
 					}),
@@ -126,7 +123,7 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 				setLoading(false);
 			}
 		},
-		[isConnected, ordAddress, type],
+		[isConnected, ordAddress, type, ownerFetch],
 	);
 
 	/**
@@ -144,11 +141,10 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 
 			try {
 				const params = new URLSearchParams({
-					userId: ordAddress,
 					type,
 				});
 
-				const response = await fetch(`/api/drafts/${id}?${params}`, {
+				const response = await ownerFetch(`/api/drafts/${id}?${params}`, {
 					method: "DELETE",
 				});
 
@@ -169,7 +165,7 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 				setLoading(false);
 			}
 		},
-		[isConnected, ordAddress, type],
+		[isConnected, ordAddress, type, ownerFetch],
 	);
 
 	/**
@@ -183,11 +179,10 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 
 			try {
 				const params = new URLSearchParams({
-					userId: ordAddress,
 					type,
 				});
 
-				const response = await fetch(`/api/drafts/${id}?${params}`);
+				const response = await ownerFetch(`/api/drafts/${id}?${params}`);
 				if (!response.ok) {
 					return null;
 				}
@@ -198,7 +193,7 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 				return null;
 			}
 		},
-		[isConnected, ordAddress, type],
+		[isConnected, ordAddress, type, ownerFetch],
 	);
 
 	/**
@@ -215,11 +210,9 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 			}
 
 			try {
-				const response = await fetch(`/api/drafts/${id}`, {
+				const response = await ownerFetch(`/api/drafts/${id}`, {
 					method: "PATCH",
-					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						userId: ordAddress,
 						type,
 						...updates,
 					}),
@@ -244,7 +237,7 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 				return null;
 			}
 		},
-		[isConnected, ordAddress, type],
+		[isConnected, ordAddress, type, ownerFetch],
 	);
 
 	return {

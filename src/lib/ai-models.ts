@@ -6,6 +6,7 @@ export const AI_MODELS = {
 	pattern: "openai/gpt-5.6-luna",
 	code: "openai/gpt-5.6-luna",
 	font: "openai/gpt-5.6-luna",
+	icon: "openai/gpt-5.6-luna",
 	wallpaper: "openai/gpt-image-2",
 } as const;
 
