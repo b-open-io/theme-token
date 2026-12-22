@@ -1,46 +1,42 @@
 /**
  * Single Draft API
  *
- * GET /api/drafts/[id]?type={type}&userId={userId} - Get a draft
- * DELETE /api/drafts/[id]?type={type}&userId={userId} - Delete a draft
+ * GET /api/drafts/[id]?type={type} - Get a draft
+ * DELETE /api/drafts/[id]?type={type} - Delete a draft
  * PATCH /api/drafts/[id] - Update draft metadata
+ *
+ * Every request is signed by the wallet whose draft it is about.
  */
 
 import { type NextRequest, NextResponse } from "next/server";
+import { notSigned, requestOwner } from "@/lib/server/request-signer";
 import {
 	type DraftType,
 	deleteDraft,
 	getDraft,
 	updateDraftMetadata,
 } from "@/lib/storage";
-
-const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
+import { DRAFT_TYPES } from "@/lib/storage/types";
 
 interface RouteParams {
 	params: Promise<{ id: string }>;
 }
 
 /**
- * GET /api/drafts/[id]?type={type}&userId={userId}
+ * GET /api/drafts/[id]?type={type}
  * Get a single draft
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
 	try {
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 		const { id } = await params;
 		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
 		const type = searchParams.get("type") as DraftType | null;
 
-		if (!userId) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: "userId is required" },
-				{ status: 400 },
-			);
-		}
-
-		if (!type || !VALID_TYPES.includes(type)) {
-			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
@@ -59,26 +55,20 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 }
 
 /**
- * DELETE /api/drafts/[id]?type={type}&userId={userId}
+ * DELETE /api/drafts/[id]?type={type}
  * Delete a draft
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
 	try {
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 		const { id } = await params;
 		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
 		const type = searchParams.get("type") as DraftType | null;
 
-		if (!userId) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: "userId is required" },
-				{ status: 400 },
-			);
-		}
-
-		if (!type || !VALID_TYPES.includes(type)) {
-			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
@@ -105,7 +95,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
  *
  * Body:
  * {
- *   userId: string
  *   type: DraftType
  *   name?: string
  *   prompt?: string
@@ -114,25 +103,24 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
 	try {
+		const rawBody = await request.text();
+		const userId = requestOwner(request, rawBody);
+		if (!userId) return notSigned();
 		const { id } = await params;
-		const body = await request.json();
-		const { userId, type, ...updates } = body;
+		const { type, name, prompt, style } = JSON.parse(rawBody);
 
-		if (!userId) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: "userId is required" },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
 
-		if (!type || !VALID_TYPES.includes(type)) {
-			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
-				{ status: 400 },
-			);
-		}
-
-		const updated = await updateDraftMetadata(userId, type, id, updates);
+		const updated = await updateDraftMetadata(userId, type, id, {
+			...(name !== undefined && { name }),
+			...(prompt !== undefined && { prompt }),
+			...(style !== undefined && { style }),
+		});
 
 		if (!updated) {
 			return NextResponse.json({ error: "Draft not found" }, { status: 404 });

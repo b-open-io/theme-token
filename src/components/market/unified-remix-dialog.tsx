@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
-import { FEE_ADDRESS } from "@/lib/yours-wallet";
+import { wantsPremiumModel } from "@/lib/ai-models";
+import { generationPrice } from "@/lib/pricing";
 
 // Types for font data (from ai-generate-tab)
 export interface GeneratedFont {
@@ -40,18 +41,6 @@ export interface CompiledFont {
 
 type RemixType = "font" | "theme";
 type ModelOption = "luna" | "grok-4.6";
-
-// Pricing matrix: cost in satoshis by type and model
-const MODEL_COSTS: Record<ModelOption, Record<RemixType, number>> = {
-	luna: {
-		font: 10_000_000, // 0.1 BSV
-		theme: 1_000_000, // 0.01 BSV
-	},
-	"grok-4.6": {
-		font: 50_000_000, // 0.5 BSV
-		theme: 5_000_000, // 0.05 BSV
-	},
-};
 
 const MODEL_LABELS: Record<ModelOption, string> = {
 	luna: "GPT-5.6 Luna",
@@ -102,14 +91,26 @@ export function UnifiedRemixDialog({
 	previousTheme,
 	onThemeRemixComplete,
 }: UnifiedRemixDialogProps) {
-	const { status, connect, sendPayment, isSending } = useYoursWallet();
+	const {
+		status,
+		connect,
+		payForGeneration,
+		generationFetch,
+		hasPrismPass,
+		isSending,
+	} = useYoursWallet();
 	const [state, setState] = useState<RemixState>("idle");
 	const [prompt, setPrompt] = useState("");
 	const [model, setModel] = useState<ModelOption>("luna");
 	const [error, setError] = useState<string | null>(null);
 
 	const isConnected = status === "connected";
-	const currentCost = MODEL_COSTS[model][type];
+	const costOf = (option: ModelOption) =>
+		generationPrice(type === "font" ? "generateFont" : "generateTheme", {
+			hasPrismPass,
+			premiumRemix: wantsPremiumModel(option),
+		});
+	const currentCost = costOf(model);
 	const isProcessing = state !== "idle" || isSending;
 
 	// Calculate attachment size
@@ -161,38 +162,28 @@ export function UnifiedRemixDialog({
 		try {
 			// Step 1: Process payment
 			setState("paying");
-			const paymentResult = await sendPayment(FEE_ADDRESS, currentCost);
-
-			if (!paymentResult) {
-				throw new Error("Payment failed or was cancelled");
-			}
-
-			const paymentTxid = paymentResult.txid;
+			const { txid: paymentTxid } = await payForGeneration(currentCost);
 
 			// Step 2: Generate remixed content
 			setState("generating");
 
 			if (type === "font" && previousFont && onFontRemixComplete) {
 				// Font remix
-				const response = await fetch("/api/generate-font", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						prompt: `Remix this font: ${prompt}`,
-						model,
-						paymentTxid,
-						previousFont: {
-							name: previousFont.name,
-							style: previousFont.style,
-							capHeight: previousFont.capHeight,
-							xHeight: previousFont.xHeight,
-							glyphs: previousFont.glyphs.map((g) => ({
-								char: g.char,
-								path: g.path,
-								width: g.width,
-							})),
-						},
-					}),
+				const response = await generationFetch("/api/generate-font", {
+					prompt: `Remix this font: ${prompt}`,
+					model,
+					paymentTxid,
+					previousFont: {
+						name: previousFont.name,
+						style: previousFont.style,
+						capHeight: previousFont.capHeight,
+						xHeight: previousFont.xHeight,
+						glyphs: previousFont.glyphs.map((g) => ({
+							char: g.char,
+							path: g.path,
+							width: g.width,
+						})),
+					},
 				});
 
 				if (!response.ok) {
@@ -232,15 +223,11 @@ export function UnifiedRemixDialog({
 				onFontRemixComplete(data.font, newCompiledFont);
 			} else if (type === "theme" && previousTheme && onThemeRemixComplete) {
 				// Theme remix
-				const response = await fetch("/api/generate-theme", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						prompt: `Remix this theme: ${prompt}`,
-						model,
-						paymentTxid,
-						previousTheme,
-					}),
+				const response = await generationFetch("/api/generate-theme", {
+					prompt: `Remix this theme: ${prompt}`,
+					model,
+					paymentTxid,
+					previousTheme,
 				});
 
 				if (!response.ok) {
@@ -409,7 +396,7 @@ export function UnifiedRemixDialog({
 											{MODEL_LABELS[modelOption]}
 										</span>
 										<span className="font-mono text-xs text-muted-foreground">
-											{formatBsv(MODEL_COSTS[modelOption][type])} BSV
+											{formatBsv(costOf(modelOption))} BSV
 										</span>
 									</Label>
 								</div>

@@ -1,32 +1,37 @@
 import type { Metadata } from "next";
 import type { Graph } from "schema-dts";
 import { JsonLd } from "@/components/json-ld";
+import { PRISM_PASS_DISCOUNT } from "@/lib/pricing";
+import {
+	formatValidity,
+	PRISM_PASS,
+	PRISM_PASS_BUY_URL,
+} from "@/lib/prism-pass";
 import { PricingPageClient } from "./page-client";
 
+const description = `${PRISM_PASS.name} is Theme Token membership: ${PRISM_PASS_DISCOUNT * 100}% off AI generations and more draft storage. $${PRISM_PASS.usdPrice}, valid ${formatValidity(PRISM_PASS.validThrough)}.`;
+
 export const metadata: Metadata = {
-	title: "Prism Pass | Theme Token Membership",
-	description:
-		"Unlock creative superpowers with Prism Pass. 50% off AI generations, extended storage, and NFT membership benefits.",
+	title: `${PRISM_PASS.name} | Theme Token Membership`,
+	description,
 	keywords: [
 		"Prism Pass",
 		"Theme Token Subscription",
 		"1Sat Ordinals",
-		"NFT Membership",
+		"Theme Token Membership",
 		"BSV",
 		"ShadCN Themes",
 		"AI Generation Discount",
 	],
 	openGraph: {
-		title: "Prism Pass | Unlock Creative Superpowers",
-		description:
-			"Unlock creative superpowers with Prism Pass. 50% off AI generations, extended storage, and NFT membership benefits.",
+		title: `${PRISM_PASS.name} | Unlock Creative Superpowers`,
+		description,
 		images: ["/og/pricing.png"],
 	},
 	twitter: {
 		card: "summary_large_image",
-		title: "Prism Pass | Unlock Creative Superpowers",
-		description:
-			"Unlock creative superpowers with Prism Pass. 50% off AI generations, extended storage, and NFT membership benefits.",
+		title: `${PRISM_PASS.name} | Unlock Creative Superpowers`,
+		description,
 		images: ["/og/pricing.png"],
 	},
 	alternates: {
@@ -41,9 +46,8 @@ const jsonLd: Graph = {
 			"@type": "WebPage",
 			"@id": "https://themetoken.dev/pricing/#webpage",
 			url: "https://themetoken.dev/pricing",
-			name: "Prism Pass | Theme Token Membership",
-			description:
-				"Unlock creative superpowers with Prism Pass NFT membership. 50% off AI generations, extended storage, and exclusive benefits.",
+			name: `${PRISM_PASS.name} | Theme Token Membership`,
+			description,
 			isPartOf: { "@id": "https://themetoken.dev/#website" },
 			about: { "@id": "https://themetoken.dev/#softwareapplication" },
 			inLanguage: "en-US",
@@ -51,19 +55,20 @@ const jsonLd: Graph = {
 		{
 			"@type": "Product",
 			"@id": "https://themetoken.dev/pricing/#product",
-			name: "Prism Pass",
+			name: PRISM_PASS.name,
 			image: "https://themetoken.dev/og/pricing.png",
-			description:
-				"NFT membership pass for Theme Token. Unlocks 50% off AI generations, extended cloud storage, and exclusive member benefits. Inscribed as a 1Sat Ordinal on the BSV blockchain.",
+			description,
 			brand: { "@id": "https://bopen.io/#organization" },
 			offers: {
 				"@type": "Offer",
-				name: "Prism Pass",
-				price: "4",
+				name: PRISM_PASS.name,
+				price: String(PRISM_PASS.usdPrice),
 				priceCurrency: "USD",
-				description:
-					"NFT membership with 50% off AI generations, extended storage, and exclusive benefits",
-				availability: "https://schema.org/InStock",
+				description,
+				...(PRISM_PASS_BUY_URL && {
+					url: PRISM_PASS_BUY_URL,
+					availability: "https://schema.org/InStock",
+				}),
 			},
 		},
 		{

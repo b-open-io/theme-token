@@ -1,6 +1,20 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	mock,
+	test,
+} from "bun:test";
 import * as actualAI from "ai";
 import { AI_MODELS } from "@/lib/ai-models";
+import {
+	fakeNetwork,
+	kvStore,
+	makePayment,
+	restoreNetwork,
+} from "@/lib/test-support";
 
 const style = {
 	background: "oklch(0.98 0.01 250)",
@@ -46,10 +60,19 @@ mock.module("ai", () => ({
 	generateText: generateTextMock,
 }));
 
+const background: Promise<unknown>[] = [];
+mock.module("@vercel/functions", () => ({
+	waitUntil: (task: Promise<unknown>) => background.push(task),
+}));
+
+const { kv } = await import("@vercel/kv");
+const fontRoute = await import("./generate-font/route");
 const themeRoute = await import("./generate-theme/route");
 const wallpaperRoute = await import("./generate-wallpaper/route");
 
 describe("AI generation routes", () => {
+	beforeAll(fakeNetwork);
+	afterAll(restoreNetwork);
 	beforeEach(() => {
 		generateTextMock.mockClear();
 		generateImageMock.mockClear();
@@ -60,7 +83,10 @@ describe("AI generation routes", () => {
 			new Request("http://localhost/api/generate-theme", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: "A neon night theme" }),
+				body: JSON.stringify({
+					prompt: "A neon night theme",
+					payment: makePayment(1_000_000),
+				}),
 			}) as never,
 		);
 
@@ -87,7 +113,11 @@ describe("AI generation routes", () => {
 			new Request("http://localhost/api/generate-theme", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: "Editorial", model: "grok-4.6" }),
+				body: JSON.stringify({
+					prompt: "Editorial",
+					model: "grok-4.6",
+					payment: makePayment(1_000_000),
+				}),
 			}) as never,
 		);
 
@@ -110,6 +140,7 @@ describe("AI generation routes", () => {
 				body: JSON.stringify({
 					prompt: "Use this neon mood",
 					inspirationImage,
+					payment: makePayment(1_000_000),
 				}),
 			}) as never,
 		);
@@ -137,6 +168,7 @@ describe("AI generation routes", () => {
 				body: JSON.stringify({
 					prompt: "Use this",
 					inspirationImage: "https://example.com/image.png",
+					payment: makePayment(1_000_000),
 				}),
 			}) as never,
 		);
@@ -154,6 +186,7 @@ describe("AI generation routes", () => {
 					prompt: "A quiet neon skyline",
 					aspectRatio: "9:16",
 					sourceImage: "aW1hZ2U=",
+					payment: makePayment(1_000_000),
 				}),
 			}) as never,
 		);
@@ -174,5 +207,35 @@ describe("AI generation routes", () => {
 		expect(options.model).toBe("openai/gpt-image-2");
 		expect(options.aspectRatio).toBe("9:16");
 		expect(options.prompt.images[0]).toBe("data:image/png;base64,aW1hZ2U=");
+	});
+
+	test("a delivered font keeps its payment when a later step fails", async () => {
+		const payment = makePayment(10_000_000);
+		const post = () =>
+			fontRoute.POST(
+				new Request("http://localhost/api/generate-font", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ prompt: "A bold sans", payment }),
+				}) as never,
+			);
+		const set = kv.set;
+		kv.set = (async (key: string, value: { status?: string }, options) => {
+			if (value.status === "complete") throw new Error("KV is down");
+			return set(key, value, options);
+		}) as typeof kv.set;
+		try {
+			const response = await post();
+			const { jobId } = await response.json();
+			await Promise.all(background);
+
+			expect(kvStore.get(`font:${jobId}`)).toMatchObject({
+				status: "compiling",
+				font: { name: "Night Ride" },
+			});
+			expect((await post()).status).toBe(409);
+		} finally {
+			kv.set = set;
+		}
 	});
 });

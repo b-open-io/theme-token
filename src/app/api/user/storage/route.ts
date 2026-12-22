@@ -1,43 +1,38 @@
 /**
  * User Storage API
  *
- * GET /api/user/storage?userId={ordAddress} - Get storage usage and tier info
+ * GET /api/user/storage?pass={outpoint}
  */
 
 import { type NextRequest, NextResponse } from "next/server";
-import { getStorageUsage, getTierDisplayInfo } from "@/lib/storage";
+import {
+	accessErrorResponse,
+	hasFreeGeneration,
+	lookUpPass,
+} from "@/lib/server/generation-access";
+import { isOutpoint } from "@/lib/server/pass-check";
+import { AccessError } from "@/lib/server/payment";
+import { notSigned, requestOwner } from "@/lib/server/request-signer";
+import { getStorageUsage } from "@/lib/storage";
 
 /**
- * GET /api/user/storage?userId={ordAddress}
- * Get user's storage usage and tier information
+ * Get a user's storage usage and limits, and whether they have a free
+ * generation left. `pass` only picks which limits are shown.
  */
 export async function GET(request: NextRequest) {
 	try {
-		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 
-		if (!userId) {
-			return NextResponse.json(
-				{ error: "userId (ordAddress) is required" },
-				{ status: 400 },
-			);
-		}
-
-		const usage = await getStorageUsage(userId);
-		const tierInfo = getTierDisplayInfo(usage.tier);
+		const pass = request.nextUrl.searchParams.get("pass");
+		const member = isOutpoint(pass) && !!(await lookUpPass(pass));
 
 		return NextResponse.json({
-			...usage,
-			tierInfo: {
-				name: tierInfo.name,
-				description: tierInfo.description,
-				draftsDisplay: tierInfo.draftsDisplay,
-				storageDisplay: tierInfo.storageDisplay,
-				retentionDisplay: tierInfo.retentionDisplay,
-				discountDisplay: tierInfo.discountDisplay,
-			},
+			...(await getStorageUsage(userId, member)),
+			hasFreeGeneration: await hasFreeGeneration(userId),
 		});
 	} catch (error) {
+		if (error instanceof AccessError) return accessErrorResponse(error);
 		console.error("Get storage usage error:", error);
 		return NextResponse.json(
 			{ error: "Failed to get storage usage" },

@@ -5,7 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
-import { FEE_ADDRESS, FONT_GENERATION_COST_SATS } from "@/lib/yours-wallet";
+import {
+	FONT_JOB_KEY,
+	forgetPayment,
+	saveFontJob,
+	setPaymentPending,
+} from "@/lib/generation-payments";
+import { generationPrice } from "@/lib/pricing";
 
 interface Glyph {
 	char: string;
@@ -105,11 +111,19 @@ const STYLE_PRESETS = [
 	},
 ];
 
-const STORAGE_KEY = "font:activeGeneration";
+/** The payment behind the running font job. */
+function storedPaymentTxid(): string {
+	try {
+		return JSON.parse(localStorage.getItem(FONT_JOB_KEY) ?? "").paymentTxid;
+	} catch {
+		return "";
+	}
+}
 
 const fetcher = async (url: string) => {
 	const response = await fetch(url);
-	if (!response.ok)
+	// 404 carries the "not_found" status, which ends the job.
+	if (!response.ok && response.status !== 404)
 		throw new Error(`Font status request failed (${response.status})`);
 	return response.json();
 };
@@ -146,7 +160,15 @@ export function AIGenerateTab({
 	onPromptChange,
 	onPresetChange,
 }: AIGenerateTabProps) {
-	const { status, connect, sendPayment, isSending } = useYoursWallet();
+	const {
+		status,
+		connect,
+		payForGeneration,
+		generationFetch,
+		hasPrismPass,
+		isSending,
+	} = useYoursWallet();
+	const price = generationPrice("generateFont", { hasPrismPass });
 	const [selectedModel, setSelectedModel] = useState<AIModel>(initialModel);
 	const [prompt, setPrompt] = useState(initialPrompt);
 	const [selectedPreset, setSelectedPreset] = useState<string | null>(
@@ -202,7 +224,7 @@ export function AIGenerateTab({
 
 	// Check localStorage for active generation on mount
 	useEffect(() => {
-		const stored = localStorage.getItem(STORAGE_KEY);
+		const stored = localStorage.getItem(FONT_JOB_KEY);
 		if (stored) {
 			try {
 				const { jobId: storedJobId, prompt: storedPrompt } = JSON.parse(stored);
@@ -211,7 +233,7 @@ export function AIGenerateTab({
 					setPrompt(storedPrompt || "");
 				}
 			} catch {
-				localStorage.removeItem(STORAGE_KEY);
+				localStorage.removeItem(FONT_JOB_KEY);
 			}
 		}
 	}, []);
@@ -228,15 +250,20 @@ export function AIGenerateTab({
 		if ((isComplete || isCompilingWithFont) && statusData.font) {
 			// Pass font to parent - parent handles all preview
 			onFontGenerated(statusData.font, statusData.compiled ?? undefined);
-			localStorage.removeItem(STORAGE_KEY);
+			forgetPayment(storedPaymentTxid());
+			localStorage.removeItem(FONT_JOB_KEY);
 			setJobId(null);
 		} else if (statusData.status === "failed") {
 			setError(statusData.error || "Generation failed");
+			// The server gave the payment back, so the next try uses it again.
+			setPaymentPending(storedPaymentTxid(), false);
 			setJobId(null);
-			localStorage.removeItem(STORAGE_KEY);
+			localStorage.removeItem(FONT_JOB_KEY);
 		} else if (statusData.status === "not_found") {
+			// Unknown how it ended; the server refuses the payment if it was used.
+			setPaymentPending(storedPaymentTxid(), false);
 			setJobId(null);
-			localStorage.removeItem(STORAGE_KEY);
+			localStorage.removeItem(FONT_JOB_KEY);
 		}
 	}, [statusData, onFontGenerated]);
 
@@ -266,25 +293,14 @@ export function AIGenerateTab({
 		try {
 			// Step 1: Process payment first
 			setIsPaying(true);
-			const paymentResult = await sendPayment(
-				FEE_ADDRESS,
-				FONT_GENERATION_COST_SATS,
-			);
+			const { txid: paymentTxid } = await payForGeneration(price);
 			setIsPaying(false);
 
-			if (!paymentResult) {
-				throw new Error("Payment failed or was cancelled");
-			}
-
 			// Step 2: Start font generation with payment txid
-			const response = await fetch("/api/generate-font", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					prompt,
-					model: selectedModel,
-					paymentTxid: paymentResult.txid,
-				}),
+			const response = await generationFetch("/api/generate-font", {
+				prompt,
+				model: selectedModel,
+				paymentTxid,
 			});
 
 			const data = await response.json();
@@ -294,16 +310,12 @@ export function AIGenerateTab({
 			}
 
 			setJobId(data.jobId);
-			localStorage.setItem(
-				STORAGE_KEY,
-				JSON.stringify({
-					jobId: data.jobId,
-					prompt,
-					model: selectedModel,
-					paymentTxid: paymentResult.txid,
-					startedAt: Date.now(),
-				}),
-			);
+			saveFontJob({
+				jobId: data.jobId,
+				prompt,
+				model: selectedModel,
+				paymentTxid,
+			});
 		} catch (err) {
 			console.error("[AIGenerateTab] Error:", err);
 			setError(err instanceof Error ? err.message : "Generation failed");
@@ -314,7 +326,7 @@ export function AIGenerateTab({
 	const handleReset = useCallback(() => {
 		setJobId(null);
 		setError(null);
-		localStorage.removeItem(STORAGE_KEY);
+		localStorage.removeItem(FONT_JOB_KEY);
 		onClear?.();
 	}, [onClear]);
 
@@ -422,8 +434,8 @@ export function AIGenerateTab({
 
 		return (
 			<>
-				<Wand2 className="mr-2 h-4 w-4" />[ GENERATE_FONT ] (
-				{formatBsv(FONT_GENERATION_COST_SATS)} BSV)
+				<Wand2 className="mr-2 h-4 w-4" />[ GENERATE_FONT ] ({formatBsv(price)}{" "}
+				BSV)
 			</>
 		);
 	};

@@ -1,16 +1,13 @@
 import { generateImage } from "ai";
 import { type NextRequest, NextResponse } from "next/server";
 import { AI_MODELS } from "@/lib/ai-models";
+import { paidRoute } from "@/lib/server/generation-access";
 
 export const maxDuration = 120;
 
 type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:2";
 type WallpaperStyle =
-	| "photorealistic"
-	| "artistic"
-	| "abstract"
-	| "minimal"
-	| "3d-render";
+	"photorealistic" | "artistic" | "abstract" | "minimal" | "3d-render";
 
 interface ThemeContext {
 	name: string;
@@ -26,8 +23,6 @@ interface WallpaperRequest {
 	aspectRatio?: AspectRatio;
 	// Style direction
 	style?: WallpaperStyle;
-	// Payment transaction ID (for verification)
-	paymentTxid?: string;
 	// Optional theme context for color-aware generation
 	themeContext?: ThemeContext;
 }
@@ -117,7 +112,9 @@ Keep the overall composition but apply the requested transformation.`;
 Description: ${prompt}`;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = paidRoute("generateWallpaper", generate);
+
+async function generate(request: NextRequest) {
 	try {
 		const body = (await request.json()) as WallpaperRequest;
 		const {

@@ -3,19 +3,24 @@
  *
  * POST /api/drafts - Create a new draft
  * GET /api/drafts?type={type} - List drafts by type
+ *
+ * Every request is signed by the wallet whose drafts it is about.
  */
 
 import { type NextRequest, NextResponse } from "next/server";
 import {
+	accessErrorResponse,
+	isMemberRequest,
+} from "@/lib/server/generation-access";
+import { AccessError } from "@/lib/server/payment";
+import { notSigned, requestOwner } from "@/lib/server/request-signer";
+import {
 	type CreateDraftRequest,
 	createDraft,
 	type DraftType,
-	getStorageUsage,
-	getTierLimits,
 	listDrafts,
 } from "@/lib/storage";
-
-const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
+import { DRAFT_TYPES } from "@/lib/storage/types";
 
 /**
  * POST /api/drafts
@@ -23,7 +28,6 @@ const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
  *
  * Body (JSON):
  * {
- *   userId: string (ordAddress)
  *   type: "theme" | "wallpaper" | "pattern" | "font"
  *   name: string
  *   data?: object (for themes, patterns)
@@ -31,23 +35,21 @@ const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
  *   mimeType?: string (required if base64 provided)
  *   metadata?: { prompt?, style?, provider?, model?, aspectRatio?, sourceType?, sourceOrigin? }
  * }
+ *
+ * A request signed by the holder of a Prism Pass gets the member limits.
  */
 export async function POST(request: NextRequest) {
 	try {
-		const body = await request.json();
-		const { userId, type, name, data, base64, mimeType, metadata } = body;
+		const rawBody = await request.text();
+		const userId = requestOwner(request, rawBody);
+		if (!userId) return notSigned();
+		const { type, name, data, base64, mimeType, metadata } =
+			JSON.parse(rawBody);
 
 		// Validate required fields
-		if (!userId || typeof userId !== "string") {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: "userId (ordAddress) is required" },
-				{ status: 400 },
-			);
-		}
-
-		if (!type || !VALID_TYPES.includes(type)) {
-			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
@@ -74,10 +76,16 @@ export async function POST(request: NextRequest) {
 
 		const binaryData = base64 ? { base64, mimeType } : undefined;
 
-		const draft = await createDraft(userId, draftRequest, binaryData);
+		const draft = await createDraft(
+			userId,
+			draftRequest,
+			binaryData,
+			await isMemberRequest(request, rawBody),
+		);
 
 		return NextResponse.json({ draft }, { status: 201 });
 	} catch (error) {
+		if (error instanceof AccessError) return accessErrorResponse(error);
 		console.error("Create draft error:", error);
 
 		if (error instanceof Error) {
@@ -95,54 +103,24 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * GET /api/drafts?type={type}&userId={userId}&limit={limit}&cursor={cursor}
+ * GET /api/drafts?type={type}
  * List drafts by type
  */
 export async function GET(request: NextRequest) {
 	try {
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
 		const type = searchParams.get("type") as DraftType | null;
-		const limit = Number.parseInt(searchParams.get("limit") || "20", 10);
-		const cursor = searchParams.get("cursor") || undefined;
 
-		if (!userId) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: "userId is required" },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
 
-		if (!type || !VALID_TYPES.includes(type)) {
-			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
-				{ status: 400 },
-			);
-		}
-
-		// Get drafts
-		const result = await listDrafts(userId, type, { limit, cursor });
-
-		// Get full storage usage for accurate limits
-		const usage = await getStorageUsage(userId);
-		const tierLimits = getTierLimits(usage.tier);
-
-		// Override usage limits with tier-accurate values
-		// Map type to usage key (themes, wallpapers, patterns, fonts, registries)
-		const typeUsageMap = {
-			theme: usage.usage.themes,
-			wallpaper: usage.usage.wallpapers,
-			pattern: usage.usage.patterns,
-			font: usage.usage.fonts,
-			registry: usage.usage.registries,
-		};
-		const typeUsage = typeUsageMap[type];
-		result.usage = {
-			count: typeUsage.count,
-			limit: tierLimits.draftsPerType ?? Number.POSITIVE_INFINITY,
-			bytesUsed: usage.usage.blob.bytesUsed,
-			bytesLimit: tierLimits.blobStorageBytes,
-		};
+		const result = await listDrafts(userId, type);
 
 		return NextResponse.json(result);
 	} catch (error) {

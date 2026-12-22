@@ -1,21 +1,18 @@
 /**
  * User Storage Record Management
  *
- * Tracks user storage usage, tier, and subscription NFT.
+ * Tracks user storage usage.
  * Stored in Vercel KV for fast access.
  */
 
 import { kv } from "@vercel/kv";
-import { getTierLimits } from "./tier-limits";
+import { getStorageLimits } from "./tier-limits";
 import {
 	type DraftType,
 	KV_KEYS,
-	type StorageTier,
 	type StorageUsage,
 	type UserStorageRecord,
 } from "./types";
-
-const DEFAULT_TIER: StorageTier = "free";
 
 /**
  * Get or create user storage record
@@ -55,7 +52,6 @@ export async function getUserStorageRecord(
 	// Create new record for first-time user
 	const newRecord: UserStorageRecord = {
 		userId,
-		tier: DEFAULT_TIER,
 		draftsCount: {
 			themes: 0,
 			wallpapers: 0,
@@ -140,58 +136,37 @@ export async function decrementDraftCount(
 	return updated;
 }
 
-/**
- * Update user tier (e.g., after NFT verification)
- */
-export async function updateUserTier(
-	userId: string,
-	tier: StorageTier,
-	subscriptionNftOrigin?: string,
-): Promise<UserStorageRecord> {
-	return updateUserStorageRecord(userId, {
-		tier,
-		subscriptionNftOrigin,
-	});
+/** How many drafts a user has, of every type. */
+export function countDrafts(record: UserStorageRecord): number {
+	return Object.values(record.draftsCount).reduce((sum, n) => sum + n, 0);
 }
 
 /**
  * Get full storage usage info with limits
  */
-export async function getStorageUsage(userId: string): Promise<StorageUsage> {
+export async function getStorageUsage(
+	userId: string,
+	member: boolean,
+): Promise<StorageUsage> {
 	const record = await getUserStorageRecord(userId);
-	const limits = getTierLimits(record.tier);
-
-	const draftsLimit = limits.draftsPerType ?? Number.POSITIVE_INFINITY;
+	const limits = getStorageLimits(member);
+	const limit = limits.draftsPerType;
 	const bytesLimit = limits.blobStorageBytes;
 
-	const totalDrafts =
-		record.draftsCount.themes +
-		record.draftsCount.wallpapers +
-		record.draftsCount.patterns +
-		record.draftsCount.fonts +
-		record.draftsCount.registries;
-
-	const totalDraftLimit =
-		limits.draftsPerType === null
-			? Number.POSITIVE_INFINITY
-			: limits.draftsPerType * 5;
-
 	return {
-		tier: record.tier,
-		tierExpiresAt: null, // NFT-based, doesn't expire
-		subscriptionNftOrigin: record.subscriptionNftOrigin,
+		member,
 
 		usage: {
-			themes: { count: record.draftsCount.themes, limit: draftsLimit },
-			wallpapers: { count: record.draftsCount.wallpapers, limit: draftsLimit },
-			patterns: { count: record.draftsCount.patterns, limit: draftsLimit },
-			fonts: { count: record.draftsCount.fonts, limit: draftsLimit },
-			registries: { count: record.draftsCount.registries, limit: draftsLimit },
+			themes: { count: record.draftsCount.themes, limit },
+			wallpapers: { count: record.draftsCount.wallpapers, limit },
+			patterns: { count: record.draftsCount.patterns, limit },
+			fonts: { count: record.draftsCount.fonts, limit },
+			registries: { count: record.draftsCount.registries, limit },
 			blob: { bytesUsed: record.blobBytesUsed, bytesLimit },
 		},
 
-		totalDrafts,
-		totalDraftLimit,
+		totalDrafts: countDrafts(record),
+		totalDraftLimit: limit * Object.keys(record.draftsCount).length,
 		percentUsed: Math.round((record.blobBytesUsed / bytesLimit) * 100),
 	};
 }
@@ -203,19 +178,17 @@ export async function canCreateDraft(
 	userId: string,
 	type: DraftType,
 	sizeBytes: number,
+	member: boolean,
 ): Promise<{ allowed: boolean; reason?: string }> {
 	const record = await getUserStorageRecord(userId);
-	const limits = getTierLimits(record.tier);
+	const limits = getStorageLimits(member);
 
 	// Check draft count limit
 	const draftKey = `${type}s` as keyof typeof record.draftsCount;
-	if (
-		limits.draftsPerType !== null &&
-		record.draftsCount[draftKey] >= limits.draftsPerType
-	) {
+	if (record.draftsCount[draftKey] >= limits.draftsPerType) {
 		return {
 			allowed: false,
-			reason: `Draft limit reached (${limits.draftsPerType} ${type}s). Delete drafts or upgrade your subscription.`,
+			reason: `Draft limit reached (${limits.draftsPerType} ${type}s). Delete drafts${member ? "" : " or get a Prism Pass"}.`,
 		};
 	}
 
@@ -223,7 +196,7 @@ export async function canCreateDraft(
 	if (record.blobBytesUsed + sizeBytes > limits.blobStorageBytes) {
 		return {
 			allowed: false,
-			reason: `Storage limit reached. Delete drafts or upgrade your subscription.`,
+			reason: `Storage limit reached. Delete drafts${member ? "" : " or get a Prism Pass"}.`,
 		};
 	}
 

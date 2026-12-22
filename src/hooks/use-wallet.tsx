@@ -4,6 +4,7 @@ import {
 	type WalletStatus as OneSatWalletStatus,
 	useWallet as useOneSatWallet,
 } from "@1sat/react";
+import { parseMapSubTypeData } from "@1sat/types";
 import type { WalletInterface, WalletOutput } from "@bsv/sdk";
 import { type ThemeToken, validateThemeToken } from "@theme-token/sdk";
 import {
@@ -17,15 +18,36 @@ import {
 	useState,
 } from "react";
 import { useTheme } from "@/components/theme-provider";
+import { isAdminIdentity } from "@/lib/admins";
 import {
 	getPublishedAssetKind,
 	isThemeRegistryType,
 } from "@/lib/asset-metadata";
+import {
+	findPayment,
+	findUnusedPayment,
+	forgetPayment,
+	savePayment,
+	setPaymentPending,
+} from "@/lib/generation-payments";
 import { type ListOrdinalResult, listOrdinal } from "@/lib/list-ordinal";
 import { getOrdfsUrl } from "@/lib/ordfs";
+import { normalizeOutpoint } from "@/lib/outpoint";
 import { bundleItemsToPackage, publishPackage } from "@/lib/package-builder";
-// Import and re-export pricing constants
-import { PRISM_PASS_COLLECTION_ID, PRISM_PASS_DISCOUNT } from "@/lib/pricing";
+import { newPaymentSecret, paymentCommitment } from "@/lib/payment-proof";
+import { FEE_ADDRESS } from "@/lib/pricing";
+import {
+	PRISM_PASS_COLLECTION_ID,
+	passPeriod,
+	periodCounts,
+} from "@/lib/prism-pass";
+import {
+	AUTH_TOKEN_HEADER,
+	IDENTITY_TOKEN_HEADER,
+	PASS_HEADER,
+	PASS_TOKEN_HEADER,
+	signedTarget,
+} from "@/lib/request-token";
 import {
 	getDepositAddress,
 	getIdentityKey,
@@ -37,25 +59,29 @@ import {
 	sendPayment as walletSendPayment,
 } from "@/lib/wallet-actions";
 import {
+	DEPOSIT_KEY,
+	parseWalletKey,
+	signRequest,
+	signRequestAsIdentity,
+	type WalletKey,
+} from "@/lib/wallet-auth";
+import {
 	type Addresses,
 	fetchOrdinalsMetadata,
 	type InscribeResponse,
-	type SendBsvResult,
+	type OrdinalMetadata,
 	type SocialProfile,
 } from "@/lib/yours-wallet";
 
-export { PRISM_PASS_COLLECTION_ID, PRISM_PASS_DISCOUNT };
+/** Stands in for a payment's txid when a generation is free. */
+export const FREE_GENERATION = "free-first-gen";
 
 /**
  * Theme-token wallet status.
  * Maps from @1sat/react's WalletStatus to a superset that includes "not-installed" and "error".
  */
 export type WalletStatus =
-	| "not-installed"
-	| "disconnected"
-	| "connecting"
-	| "connected"
-	| "error";
+	"not-installed" | "disconnected" | "connecting" | "connected" | "error";
 
 export interface OwnedTheme {
 	theme: ThemeToken;
@@ -127,23 +153,17 @@ export interface ThemeInscribeResult extends InscribeResponse {
 	manifestOrigin: string;
 }
 
-/** Configuration for minting a collection item */
-export interface MintCollectionItemConfig {
-	/** Collection ID (origin outpoint of the collection inscription) */
-	collectionId: string;
-	/** Name for this specific item */
-	name: string;
-	/** Optional mint number */
-	mintNumber?: number;
-	/** Optional traits for this item */
-	traits?: Array<{
-		name: string;
-		value: string;
-		rarityLabel?: string;
-		occurancePercentage?: string;
-	}>;
-	/** Optional rarity label */
-	rarityLabel?: string;
+/** The Prism Pass that makes this wallet a member, and the key that holds it. */
+interface ActivePass {
+	outpoint: string;
+	key: WalletKey;
+}
+
+interface OwnerRequest {
+	method?: "GET" | "POST" | "PATCH" | "DELETE";
+	body?: string;
+	signal?: AbortSignal;
+	headers?: Record<string, string>;
 }
 
 interface WalletContextValue {
@@ -156,8 +176,10 @@ interface WalletContextValue {
 	ownedFonts: OwnedFont[];
 	ownedPatterns: OwnedPattern[];
 	pendingThemes: OwnedTheme[];
-	/** Whether user owns a Prism Pass membership NFT */
+	/** Whether the wallet holds a Prism Pass that counts today */
 	hasPrismPass: boolean;
+	/** That pass's outpoint (`txid_vout`) */
+	passOutpoint: string | null;
 	isLoading: boolean;
 	refresh: () => Promise<void>;
 	addresses: Addresses | null;
@@ -193,18 +215,29 @@ interface WalletContextValue {
 		priceSatoshis: number,
 	) => Promise<ListOrdinalResult | null>;
 	isListing: boolean;
-	sendPayment: (
-		recipientAddress: string,
-		amountSatoshis: number,
-	) => Promise<SendBsvResult | null>;
+	/**
+	 * Pays for one generation, or picks up a payment of the same price that no
+	 * generation has used. Throws when the payment doesn't go through.
+	 */
+	payForGeneration: (satoshis: number) => Promise<{ txid: string }>;
 	isSending: boolean;
+	/**
+	 * Sends a generation request with proof of its payment (`paymentTxid`), or
+	 * of the wallet alone when it is `FREE_GENERATION`.
+	 */
+	generationFetch: (
+		path: string,
+		body: { paymentTxid: string; [field: string]: unknown },
+		signal?: AbortSignal,
+	) => Promise<Response>;
+	/**
+	 * Fetches one of the user's own drafts, or their storage, signed as theirs.
+	 * What they save counts as a member's when the wallet holds a pass.
+	 */
+	ownerFetch: (path: string, init?: OwnerRequest) => Promise<Response>;
 	addPendingTheme: (theme: ThemeToken, origin: string) => void;
 	/** Inscribe multiple items in a single transaction (multi-output bundle) */
 	inscribeBundle: (items: BundleItem[]) => Promise<BundleInscribeResult | null>;
-	/** Mint a collection item (e.g., Prism Pass) */
-	mintCollectionItem: (
-		config: MintCollectionItemConfig,
-	) => Promise<InscribeResponse | null>;
 }
 
 /**
@@ -236,25 +269,16 @@ function mapWalletStatus(oneSatStatus: OneSatWalletStatus): WalletStatus {
  * resolved by ORIGIN (stable across transfers) so a purchased package's files
  * still resolve. ORDFS resolves the package's `_N` directory pointers.
  */
-async function categorizeOrdinals(outputs: WalletOutput[]): Promise<{
+async function categorizeOrdinals(metas: OrdinalMetadata[]): Promise<{
 	tokens: ThemeToken[];
 	owned: OwnedTheme[];
 	fonts: OwnedFont[];
 	patterns: OwnedPattern[];
-	hasPrismPass: boolean;
 }> {
 	const tokens: ThemeToken[] = [];
 	const owned: OwnedTheme[] = [];
 	const fonts: OwnedFont[] = [];
 	const patterns: OwnedPattern[] = [];
-
-	// Prism Pass membership is a collection NFT, detected from the basket tags.
-	const hasPrismPass = outputs.some((output) =>
-		(output.tags ?? []).some((t) => t.includes(PRISM_PASS_COLLECTION_ID)),
-	);
-
-	// Read on-chain metadata (origin + MAP type) for every basket ordinal.
-	const metas = await fetchOrdinalsMetadata(outputs.map((o) => o.outpoint));
 
 	await Promise.allSettled(
 		metas.map(async (meta) => {
@@ -285,7 +309,36 @@ async function categorizeOrdinals(outputs: WalletOutput[]): Promise<{
 		}),
 	);
 
-	return { tokens, owned, fonts, patterns, hasPrismPass };
+	return { tokens, owned, fonts, patterns };
+}
+
+/**
+ * The wallet's Prism Pass that counts today, if it holds one. The index only
+ * narrows down which items to ask about; the server decides, with the same check that
+ * the discount and the member limits go through.
+ */
+async function findActivePass(
+	outputs: WalletOutput[],
+	metas: OrdinalMetadata[],
+): Promise<ActivePass | null> {
+	if (!PRISM_PASS_COLLECTION_ID) return null;
+	const today = new Date();
+	for (const { outpoint, map } of metas) {
+		if (map?.subType !== "collectionItem") continue;
+		const traits = parseMapSubTypeData(map)?.traits;
+		if (!periodCounts(passPeriod(traits), today)) continue;
+		const key = parseWalletKey(
+			outputs.find((o) => normalizeOutpoint(o.outpoint) === outpoint)
+				?.customInstructions,
+		);
+		if (!key) continue;
+		const response = await fetch(`/api/prism-pass?outpoint=${outpoint}`);
+		if (!response.ok) {
+			throw new Error(`Prism Pass check failed: HTTP ${response.status}`);
+		}
+		if ((await response.json()).active) return { outpoint, key };
+	}
+	return null;
 }
 
 const WalletContext = createContext<WalletContextValue | null>(null);
@@ -309,7 +362,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 	} = useOneSatWallet();
 
 	const [error, setError] = useState<string | null>(null);
-	const [hasPrismPass, setHasPrismPass] = useState(false);
+	const [pass, setPass] = useState<ActivePass | null>(null);
 	const [themeTokens, setThemeTokens] = useState<ThemeToken[]>([]);
 	const [ownedThemes, setOwnedThemes] = useState<OwnedTheme[]>([]);
 	const [ownedFonts, setOwnedFonts] = useState<OwnedFont[]>([]);
@@ -322,6 +375,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 	const [isSending, setIsSending] = useState(false);
 	const [pendingThemes, setPendingThemes] = useState<OwnedTheme[]>([]);
 	const { setAvailableThemes, resetTheme } = useTheme();
+	// The latest pass check; an older one that answers late is ignored.
+	const passCheck = useRef(0);
 
 	// Track whether we've fetched data for the current wallet connection
 	const hasFetchedRef = useRef(false);
@@ -346,15 +401,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
 		try {
 			const ordinals = await getOwnedOrdinals(w);
-			const {
-				tokens,
-				owned,
-				fonts,
-				patterns,
-				hasPrismPass: prismPass,
-			} = await categorizeOrdinals(ordinals);
+			// On-chain metadata (origin + MAP) for every basket ordinal.
+			const metas = await fetchOrdinalsMetadata(
+				ordinals.map((o) => o.outpoint),
+			);
+			const check = ++passCheck.current;
+			findActivePass(ordinals, metas).then(
+				(found) => {
+					if (check === passCheck.current) setPass(found);
+				},
+				(err) => console.error("[Wallet] Prism Pass check failed:", err),
+			);
+			const { tokens, owned, fonts, patterns } =
+				await categorizeOrdinals(metas);
 
-			setHasPrismPass(prismPass);
 			setThemeTokens(tokens);
 			setOwnedThemes(owned);
 			setOwnedFonts(fonts);
@@ -424,7 +484,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 				setOwnedThemes([]);
 				setOwnedFonts([]);
 				setOwnedPatterns([]);
-				setHasPrismPass(false);
+				passCheck.current++;
+				setPass(null);
 				setAddresses(null);
 				setProfile(null);
 				setPendingThemes([]);
@@ -476,7 +537,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			setOwnedThemes([]);
 			setOwnedFonts([]);
 			setOwnedPatterns([]);
-			setHasPrismPass(false);
+			passCheck.current++;
+			setPass(null);
 			setAddresses(null);
 			setProfile(null);
 			setAvailableThemes([]);
@@ -671,38 +733,107 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 		[wallet, ownedThemes, fetchThemeTokens, fetchWalletInfo],
 	);
 
-	const sendPaymentAction = useCallback(
-		async (
-			recipientAddress: string,
-			amountSatoshis: number,
-		): Promise<SendBsvResult | null> => {
-			if (!wallet) {
-				setError("Wallet not connected");
-				return null;
-			}
+	const payForGeneration = useCallback(
+		async (satoshis: number): Promise<{ txid: string }> => {
+			if (!wallet) throw new Error("Wallet not connected");
+
+			const unused = findUnusedPayment(satoshis);
+			if (unused) return { txid: unused.txid };
 
 			setIsSending(true);
 			setError(null);
-
 			try {
-				const result = await walletSendPayment(
+				const secret = newPaymentSecret();
+				const { txid, beef } = await walletSendPayment(
 					wallet,
-					recipientAddress,
-					amountSatoshis,
+					FEE_ADDRESS,
+					satoshis,
+					paymentCommitment(secret),
 				);
-				await fetchWalletInfo(wallet);
-				return {
-					txid: result.txid,
-					rawtx: result.rawtx || "",
-				};
-			} catch (err) {
-				setError(err instanceof Error ? err.message : "Payment failed");
-				return null;
+				savePayment({ txid, satoshis, proof: `${secret}.${beef}` });
+				return { txid };
 			} finally {
 				setIsSending(false);
 			}
 		},
-		[wallet, fetchWalletInfo],
+		[wallet],
+	);
+
+	const ownerFetch = useCallback(
+		async (
+			path: string,
+			{ method = "GET", body = "", signal, headers }: OwnerRequest = {},
+		) => {
+			if (!wallet) throw new Error("Wallet not connected");
+			const target = signedTarget(method, path);
+			const proof: Record<string, string> = {
+				[AUTH_TOKEN_HEADER]: await signRequest(
+					wallet,
+					DEPOSIT_KEY,
+					target,
+					body,
+				),
+			};
+			if (pass && method === "POST") {
+				proof[PASS_HEADER] = pass.outpoint;
+				proof[PASS_TOKEN_HEADER] = await signRequest(
+					wallet,
+					pass.key,
+					target,
+					body,
+				);
+			}
+			return fetch(path, {
+				method,
+				headers: {
+					...(body && { "Content-Type": "application/json" }),
+					...headers,
+					...proof,
+				},
+				body: body || undefined,
+				signal,
+			});
+		},
+		[wallet, pass],
+	);
+
+	const identityKey = addresses?.identityKey;
+	const generationFetch = useCallback(
+		async (
+			path: string,
+			body: { paymentTxid: string; [field: string]: unknown },
+			signal?: AbortSignal,
+		): Promise<Response> => {
+			if (!wallet) throw new Error("Wallet not connected");
+			const { paymentTxid } = body;
+			const payment = findPayment(paymentTxid);
+			const rawBody = JSON.stringify({ ...body, payment: payment?.proof });
+			const asAdmin =
+				paymentTxid === FREE_GENERATION && isAdminIdentity(identityKey);
+
+			const response = await ownerFetch(path, {
+				method: "POST",
+				body: rawBody,
+				signal,
+				headers: asAdmin
+					? {
+							[IDENTITY_TOKEN_HEADER]: await signRequestAsIdentity(
+								wallet,
+								signedTarget("POST", path),
+								rawBody,
+							),
+						}
+					: undefined,
+			});
+			if (response.ok && path === "/api/generate-font") {
+				// The font is made after the answer, and can still fail.
+				setPaymentPending(paymentTxid, true);
+			} else if (response.ok || response.status === 409) {
+				forgetPayment(paymentTxid);
+			}
+			return response;
+		},
+		[wallet, identityKey, ownerFetch],
 	);
 
 	// Add a theme to pending state (optimistic ownership before the indexer
@@ -766,20 +897,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 		[wallet, addresses, fetchThemeTokens, fetchWalletInfo],
 	);
 
-	/**
-	 * Mint a collection item (e.g., Prism Pass membership NFT).
-	 *
-	 * This flow needs an issuer-authorized BRC-100 design before it can be enabled.
-	 */
-	const mintCollectionItem = useCallback(
-		async (
-			_config: MintCollectionItemConfig,
-		): Promise<InscribeResponse | null> => {
-			throw new Error("Collection item minting is not available yet.");
-		},
-		[],
-	);
-
 	const contextValue = useMemo<WalletContextValue>(
 		() => ({
 			status,
@@ -791,7 +908,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			ownedFonts,
 			ownedPatterns,
 			pendingThemes,
-			hasPrismPass,
+			hasPrismPass: pass !== null,
+			passOutpoint: pass?.outpoint ?? null,
 			isLoading,
 			refresh,
 			addresses,
@@ -802,11 +920,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			isInscribing,
 			listTheme: listThemeAction,
 			isListing,
-			sendPayment: sendPaymentAction,
+			payForGeneration,
 			isSending,
+			generationFetch,
+			ownerFetch,
 			addPendingTheme,
 			inscribeBundle,
-			mintCollectionItem,
 		}),
 		[
 			status,
@@ -818,7 +937,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			ownedFonts,
 			ownedPatterns,
 			pendingThemes,
-			hasPrismPass,
+			pass,
 			isLoading,
 			refresh,
 			addresses,
@@ -829,11 +948,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			isInscribing,
 			listThemeAction,
 			isListing,
-			sendPaymentAction,
+			payForGeneration,
 			isSending,
+			generationFetch,
+			ownerFetch,
 			addPendingTheme,
 			inscribeBundle,
-			mintCollectionItem,
 		],
 	);
 

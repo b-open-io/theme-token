@@ -1,38 +1,25 @@
 "use client";
 
 /**
- * Storage Tier Hook
+ * Storage Limits Hook
  *
- * Provides access to user's storage tier information and usage.
+ * Provides the user's storage usage and the limits they have.
  */
 
 import { useCallback, useEffect, useState } from "react";
-import type { StorageTier, StorageUsage } from "@/lib/storage/types";
+import type { StorageUsage } from "@/lib/storage/types";
 import { useYoursWallet } from "./use-yours-wallet";
 
-interface TierInfo {
-	name: string;
-	description: string;
-	draftsDisplay: string;
-	storageDisplay: string;
-	retentionDisplay: string;
-	discountDisplay: string;
-}
-
-interface StorageUsageWithTierInfo extends StorageUsage {
-	tierInfo: TierInfo;
-}
-
 export function useStorageTier() {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, passOutpoint, ownerFetch } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
-	const [usage, setUsage] = useState<StorageUsageWithTierInfo | null>(null);
+	const [usage, setUsage] = useState<StorageUsage | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	/**
-	 * Fetch storage usage and tier info
+	 * Fetch storage usage and limits
 	 */
 	const fetchUsage = useCallback(async () => {
 		if (!isConnected || !ordAddress) {
@@ -44,12 +31,15 @@ export function useStorageTier() {
 		setError(null);
 
 		try {
-			const response = await fetch(`/api/user/storage?userId=${ordAddress}`);
+			const query = passOutpoint
+				? `?${new URLSearchParams({ pass: passOutpoint })}`
+				: "";
+			const response = await ownerFetch(`/api/user/storage${query}`);
 			if (!response.ok) {
 				throw new Error("Failed to fetch storage usage");
 			}
 
-			const data: StorageUsageWithTierInfo = await response.json();
+			const data: StorageUsage = await response.json();
 			setUsage(data);
 			return data;
 		} catch (err) {
@@ -60,7 +50,7 @@ export function useStorageTier() {
 		} finally {
 			setLoading(false);
 		}
-	}, [isConnected, ordAddress]);
+	}, [isConnected, ordAddress, passOutpoint, ownerFetch]);
 
 	// Auto-fetch on wallet connect
 	useEffect(() => {
@@ -99,14 +89,14 @@ export function useStorageTier() {
 	);
 
 	/**
-	 * Get tier upgrade recommendations
+	 * Why the user might want a Prism Pass
 	 */
 	const getUpgradeReason = useCallback((): string | null => {
 		if (!usage) return null;
-		if (usage.tier !== "free") return null;
+		if (usage.member) return null;
 
 		if (usage.percentUsed >= 80) {
-			return "You're running low on storage. Upgrade to get more space.";
+			return "You're running low on storage. A Prism Pass gives you more space.";
 		}
 
 		const typesAtLimit = [];
@@ -119,17 +109,13 @@ export function useStorageTier() {
 		}
 
 		if (typesAtLimit.length > 0) {
-			return `You're running low on ${typesAtLimit.join(", ")} drafts. Upgrade to get more.`;
+			return `You're running low on ${typesAtLimit.join(", ")} drafts. A Prism Pass gives you more.`;
 		}
 
 		return null;
 	}, [usage]);
 
 	return {
-		// Current tier
-		tier: usage?.tier as StorageTier | undefined,
-		tierInfo: usage?.tierInfo,
-
 		// Usage stats
 		usage,
 		percentUsed: usage?.percentUsed ?? 0,
@@ -149,7 +135,7 @@ export function useStorageTier() {
 
 		// Quick checks
 		isCloudEnabled: isConnected && !!ordAddress,
-		isPremium: usage?.tier !== "free",
+		isMember: usage?.member ?? false,
 		isNearLimit: (usage?.percentUsed ?? 0) >= 80,
 	};
 }

@@ -9,14 +9,16 @@ import {
 	storeRemixTheme,
 } from "@/components/theme-gallery";
 import { useTheme } from "@/components/theme-provider";
-import { useYoursWallet } from "@/hooks/use-yours-wallet";
+import { FREE_GENERATION, useYoursWallet } from "@/hooks/use-yours-wallet";
 import { isAdminIdentity } from "@/lib/admins";
-import { FEE_ADDRESS, type SwatchyContext } from "@/lib/agent/config";
+import type { SwatchyContext } from "@/lib/agent/config";
 import {
 	getToolValidationError,
 	isToolValidForPage,
 } from "@/lib/agent/tool-routing";
 import type { ToolName } from "@/lib/agent/tools";
+import { colorToHex } from "@/lib/browser-files";
+import { saveFontJob } from "@/lib/generation-payments";
 import { usePatternStore } from "@/lib/pattern-store";
 import { getPrice, PAID_TOOLS, type PricingTool } from "@/lib/pricing";
 import {
@@ -85,10 +87,12 @@ export function useSwatchyChat() {
 	const pathname = usePathname();
 	const { mode: themeMode } = useTheme();
 	const {
-		sendPayment,
+		payForGeneration,
+		generationFetch,
 		status: walletStatus,
 		addresses,
 		hasPrismPass,
+		ownerFetch,
 	} = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	// Admins get every paid generation for free (payment skipped client-side).
@@ -147,39 +151,35 @@ export function useSwatchyChat() {
 	// Fetch user storage to check for free generation eligibility
 	useEffect(() => {
 		if (walletStatus === "connected" && ordAddress) {
-			fetch(`/api/user/storage?userId=${ordAddress}`)
+			ownerFetch("/api/user/storage")
 				.then((res) => {
 					if (!res.ok) throw new Error("Failed to check storage usage");
 					return res.json();
 				})
 				.then((data) => {
-					// User gets first generation free if they have 0 total drafts
-					if (data.totalDrafts === 0) {
-						console.log("[Swatchy] User eligible for free first generation!");
-						setHasFreeGeneration(true);
-					} else {
-						setHasFreeGeneration(false);
-					}
+					setHasFreeGeneration(data.hasFreeGeneration === true);
 				})
 				.catch((err) => console.error("Failed to check storage usage:", err));
 		}
-	}, [walletStatus, ordAddress]);
+	}, [walletStatus, ordAddress, ownerFetch]);
 
-	// Update pending payment if user becomes eligible for free generation while it's open
-	// This handles the flow: Generate -> Connect Wallet -> Become Eligible -> Update UI
+	// The wallet may only be connected once a payment is asked for, and then the
+	// generation can turn out to be free or at the member price.
 	useEffect(() => {
-		if (
-			paymentPending &&
-			!paymentPending.isFree &&
-			(isAdmin || hasFreeGeneration)
-		) {
-			console.log("[Swatchy] Updating pending payment to be free");
-			setPaymentPending({
-				...paymentPending,
-				isFree: true,
-			});
+		if (!paymentPending || paymentPending.isFree) return;
+		const cost = getPrice(paymentPending.toolName as PricingTool, hasPrismPass);
+		if (isAdmin || hasFreeGeneration) {
+			setPaymentPending({ ...paymentPending, isFree: true });
+		} else if (paymentPending.cost !== cost) {
+			setPaymentPending({ ...paymentPending, cost });
 		}
-	}, [paymentPending, isAdmin, hasFreeGeneration, setPaymentPending]);
+	}, [
+		paymentPending,
+		isAdmin,
+		hasFreeGeneration,
+		hasPrismPass,
+		setPaymentPending,
+	]);
 
 	// Build context to pass to API - includes current state for Swatchy's awareness
 	const context = useMemo((): SwatchyContext => {
@@ -777,18 +777,13 @@ export function useSwatchyChat() {
 				case "generateTheme": {
 					setGenerating(toolName, toolCallId, "Generating your theme...");
 					try {
-						const response = await fetch("/api/generate-theme", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								prompt: args.prompt,
-								primaryColor: args.primaryColor,
-								radius: args.radius,
-								style: args.style,
-								inspirationImage: themeInspirationRef.current,
-								userId: ordAddress,
-								paymentTxid: txid,
-							}),
+						const response = await generationFetch("/api/generate-theme", {
+							prompt: args.prompt,
+							primaryColor: args.primaryColor,
+							radius: args.radius,
+							style: args.style,
+							inspirationImage: themeInspirationRef.current,
+							paymentTxid: txid,
 						});
 
 						if (!response.ok) {
@@ -835,13 +830,10 @@ export function useSwatchyChat() {
 				case "generatePattern": {
 					setGenerating(toolName, toolCallId, "Generating your pattern...");
 					try {
-						const response = await fetch("/api/generate-pattern", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								prompt: args.prompt,
-								colorMode: args.colorMode,
-							}),
+						const response = await generationFetch("/api/generate-pattern", {
+							prompt: args.prompt,
+							colorMode: args.colorMode,
+							paymentTxid: txid,
 						});
 
 						if (!response.ok) {
@@ -878,22 +870,19 @@ export function useSwatchyChat() {
 							.map((l) => l.trim())
 							.filter(Boolean);
 
-						const response = await fetch("/api/generate-icon-set", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								prompt:
-									(typeof args.prompt === "string"
-										? (args.prompt as string)
-										: state.iconSet.prompt) || "",
-								iconNames,
-								params: {
-									...state.iconSet.params,
-									...(typeof args.params === "object" && args.params
-										? (args.params as Record<string, unknown>)
-										: {}),
-								},
-							}),
+						const response = await generationFetch("/api/generate-icon-set", {
+							prompt:
+								(typeof args.prompt === "string"
+									? (args.prompt as string)
+									: state.iconSet.prompt) || "",
+							iconNames,
+							params: {
+								...state.iconSet.params,
+								...(typeof args.params === "object" && args.params
+									? (args.params as Record<string, unknown>)
+									: {}),
+							},
+							paymentTxid: txid,
 						});
 
 						if (!response.ok) {
@@ -926,21 +915,32 @@ export function useSwatchyChat() {
 					setGenerating(toolName, toolCallId, "Generating your favicon...");
 					try {
 						const state = useIconStudioStore.getState();
-						const response = await fetch("/api/generate-favicon", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								prompt:
-									(typeof args.prompt === "string"
-										? (args.prompt as string)
-										: state.favicon.prompt) || "",
-								params: {
-									...state.favicon.params,
-									...(typeof args.params === "object" && args.params
-										? (args.params as Record<string, unknown>)
-										: {}),
-								},
-							}),
+						const params = {
+							...state.favicon.params,
+							...(typeof args.params === "object" && args.params
+								? (args.params as Partial<typeof state.favicon.params>)
+								: {}),
+						};
+						const response = await generationFetch("/api/generate-favicon", {
+							prompt:
+								(typeof args.prompt === "string"
+									? (args.prompt as string)
+									: state.favicon.prompt) || "",
+							params: {
+								...params,
+								// Empty fields mean what their placeholders say.
+								foreground: colorToHex(params.foreground || "currentColor"),
+								backgroundColor:
+									params.background === "solid"
+										? colorToHex(params.backgroundColor || "#000000")
+										: "#000000",
+								themeColor: colorToHex(
+									getComputedStyle(document.documentElement).getPropertyValue(
+										"--primary",
+									),
+								),
+							},
+							paymentTxid: txid,
 						});
 
 						if (!response.ok) {
@@ -974,13 +974,10 @@ export function useSwatchyChat() {
 						"Starting font generation (this may take 1-3 minutes)...",
 					);
 					try {
-						const response = await fetch("/api/generate-font", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								prompt: args.prompt,
-								preset: args.preset,
-							}),
+						const response = await generationFetch("/api/generate-font", {
+							prompt: args.prompt,
+							preset: args.preset,
+							paymentTxid: txid,
 						});
 
 						if (!response.ok) {
@@ -990,9 +987,14 @@ export function useSwatchyChat() {
 						}
 
 						const data = await response.json();
+						saveFontJob({
+							jobId: data.jobId,
+							prompt: String(args.prompt ?? ""),
+							paymentTxid: txid,
+						});
 						setGenerationSuccess(data);
 						return paidToolSuccess(
-							`Font generation started! Payment txid: ${txid}. This is an async process - check back in a few minutes.`,
+							`Font generation started! Payment txid: ${txid}. It takes a few minutes; the font appears in the font studio.`,
 						);
 					} catch (err) {
 						const errorMsg =
@@ -1017,18 +1019,13 @@ export function useSwatchyChat() {
 								`Attempt ${attempt}/3: Generating your block...`,
 							);
 
-							const response = await fetch("/api/generate-block", {
-								method: "POST",
-								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({
-									prompt: args.prompt,
-									name: args.name,
-									includeHook: args.includeHook,
-									userId: ordAddress,
-									paymentTxid: txid,
-									attempt,
-									previousErrors,
-								}),
+							const response = await generationFetch("/api/generate-block", {
+								prompt: args.prompt,
+								name: args.name,
+								includeHook: args.includeHook,
+								paymentTxid: txid,
+								attempt,
+								previousErrors,
 							});
 
 							data = await response.json();
@@ -1130,19 +1127,17 @@ export function useSwatchyChat() {
 								`Attempt ${attempt}/3: Generating your component...`,
 							);
 
-							const response = await fetch("/api/generate-component", {
-								method: "POST",
-								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({
+							const response = await generationFetch(
+								"/api/generate-component",
+								{
 									prompt: args.prompt,
 									name: args.name,
 									variants: args.variants,
-									userId: ordAddress,
 									paymentTxid: txid,
 									attempt,
 									previousErrors,
-								}),
-							});
+								},
+							);
 
 							data = await response.json();
 
@@ -1235,8 +1230,8 @@ export function useSwatchyChat() {
 			pathname,
 			setGeneratedIconSet,
 			setGeneratedFavicon,
-			ordAddress,
 			cacheRegistryItem,
+			generationFetch,
 		],
 	);
 
@@ -1317,16 +1312,14 @@ export function useSwatchyChat() {
 		// Clear any prior error before re-attempting (retry path).
 		setPaymentError(null);
 
-		let txid: string | null = null;
+		let txid: string;
 		try {
 			if (isFree) {
 				console.log("[Payment] Processing free generation claim");
-				txid = "free-first-gen";
+				txid = FREE_GENERATION;
 				setHasFreeGeneration(false);
 			} else {
-				// Process payment via Yours Wallet
-				const result = await sendPayment(FEE_ADDRESS, cost);
-				txid = result?.txid || null;
+				txid = (await payForGeneration(cost)).txid;
 			}
 		} catch (error) {
 			console.error("[Payment Error]", error);
@@ -1337,15 +1330,6 @@ export function useSwatchyChat() {
 			setPaymentError(
 				error instanceof Error ? error.message : "Payment failed",
 			);
-			return;
-		}
-
-		if (!txid) {
-			console.log("[Payment] User cancelled or wallet returned null");
-			cancelPayment();
-			clearGeneration();
-			safeAddToolError(toolName, toolCallId, "Payment was cancelled by user");
-			pendingPaidToolCallRef.current = null;
 			return;
 		}
 
@@ -1365,13 +1349,10 @@ export function useSwatchyChat() {
 		}
 	}, [
 		paymentPending,
-		sendPayment,
+		payForGeneration,
 		confirmPayment,
-		cancelPayment,
-		clearGeneration,
 		executePaidTool,
 		applyPaidToolResult,
-		safeAddToolError,
 	]);
 
 	// Handle explicit cancel button click

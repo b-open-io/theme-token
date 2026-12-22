@@ -24,12 +24,7 @@ export type ThemeColorKey =
 export type ThemeMode = "light" | "dark" | "both";
 export type FontSlot = "sans" | "serif" | "mono";
 export type ActiveStudio =
-	| "theme"
-	| "font"
-	| "pattern"
-	| "icon"
-	| "wallpaper"
-	| null;
+	"theme" | "font" | "pattern" | "icon" | "wallpaper" | null;
 
 export interface ThemeColors {
 	light: Record<ThemeColorKey, string>;

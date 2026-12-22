@@ -7,6 +7,8 @@ import {
 } from "@/lib/registry/validate-generated";
 import { extractComponentName } from "@/lib/sandbox";
 import { createSandboxPreview } from "@/lib/sandbox-preview";
+import { type Access, paidRoute } from "@/lib/server/generation-access";
+import { requestOwner } from "@/lib/server/request-signer";
 import { createDraft } from "@/lib/storage";
 import { generateWithValidation } from "@/lib/validated-generation";
 
@@ -145,23 +147,18 @@ Available shadcn ui components (sample): ${uiList}${ui.length > 80 ? ", ..." : "
 `;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = paidRoute("generateBlock", generate);
+
+async function generate(request: NextRequest, access: Access) {
 	try {
-		const body = await request.json();
-		const {
-			prompt,
-			name,
-			includeHook,
-			userId,
-			paymentTxid,
-			attempt,
-			previousErrors,
-		} = body as {
+		const rawBody = await request.text();
+		const body = JSON.parse(rawBody);
+		// The wallet that signed the request, if one did: the draft is saved to it.
+		const userId = requestOwner(request, rawBody);
+		const { prompt, name, includeHook, attempt, previousErrors } = body as {
 			prompt?: string;
 			name?: string;
 			includeHook?: boolean;
-			userId?: string;
-			paymentTxid?: string;
 			attempt?: number;
 			previousErrors?: string[];
 		};
@@ -306,23 +303,28 @@ export async function POST(request: NextRequest) {
 			})),
 		};
 
-		// Save to cloud storage if userId provided (from paid generation)
+		// Save to the drafts of the wallet that signed the request
 		let draftId: string | undefined;
 		if (userId) {
 			try {
-				const draft = await createDraft(userId, {
-					type: "registry",
-					name: block.name,
-					data: {
-						manifest,
-						paymentTxid,
-						status: "draft",
+				const draft = await createDraft(
+					userId,
+					{
+						type: "registry",
+						name: block.name,
+						data: {
+							manifest,
+							paymentTxid: access.txid,
+							status: "draft",
+						},
+						metadata: {
+							prompt,
+							sourceType: "ai",
+						},
 					},
-					metadata: {
-						prompt,
-						sourceType: "ai",
-					},
-				});
+					undefined,
+					access.member,
+				);
 				draftId = draft.id;
 			} catch (storageError) {
 				console.error("Failed to save block to cloud storage:", storageError);

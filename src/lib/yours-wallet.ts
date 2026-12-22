@@ -841,21 +841,6 @@ export async function fetchImageMarketListings(): Promise<
 	}
 }
 
-// Fee address for AI generation payments
-export const FEE_ADDRESS = "15q8YQSqUa9uTh6gh4AVixxq29xkpBBP9z";
-
-// AI generation cost: 0.01 BSV = 1,000,000 satoshis (for themes)
-export const AI_GENERATION_COST_SATS = 1_000_000;
-
-// Font generation/remix cost: 0.1 BSV = 10,000,000 satoshis (10x themes - more expensive to generate)
-export const FONT_GENERATION_COST_SATS = 10_000_000;
-
-// Pattern generation cost: 0.01 BSV = 1,000,000 satoshis (same as themes - uses Gemini SVG)
-export const PATTERN_GENERATION_COST_SATS = 1_000_000;
-
-// Wallpaper generation cost: 0.01 BSV = 1,000,000 satoshis (same as themes - uses Gemini Image)
-export const WALLPAPER_GENERATION_COST_SATS = 1_000_000;
-
 export interface SendBsvResult {
 	txid: string;
 	rawtx: string;

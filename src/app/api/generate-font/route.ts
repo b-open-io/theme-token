@@ -4,6 +4,7 @@ import { generateText, Output } from "ai";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_MODELS, wantsPremiumModel } from "@/lib/ai-models";
+import { type Access, paidRoute } from "@/lib/server/generation-access";
 
 /**
  * AI Font Generation API (Async Job Pattern)
@@ -90,7 +91,9 @@ interface GenerationState {
 	error?: string;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = paidRoute("generateFont", generate);
+
+async function generate(request: NextRequest, access: Access) {
 	try {
 		const { prompt, model, previousFont } = (await request.json()) as {
 			prompt: string;
@@ -124,7 +127,14 @@ export async function POST(request: NextRequest) {
 
 		// Fire and forget - run AI generation after response is sent
 		waitUntil(
-			runFontGeneration(jobId, prompt, modelId, modelName, previousFont),
+			runFontGeneration(
+				jobId,
+				prompt,
+				modelId,
+				modelName,
+				access,
+				previousFont,
+			),
 		);
 
 		// Return job ID immediately
@@ -153,8 +163,10 @@ async function runFontGeneration(
 	prompt: string,
 	modelId: string,
 	modelName: string,
+	access: Access,
 	previousFont?: PreviousFontData,
 ) {
+	let delivered = false;
 	try {
 		// Build seeded remix context if previous font provided
 		const seedContext = previousFont
@@ -232,6 +244,8 @@ Generate glyphs for: ${CHARS_TO_GENERATE}`;
 		// Generate font with AI
 		const { output: font } = await generateText({
 			model: modelId,
+			// Ends before the function does, so a slow font still gives its payment back.
+			abortSignal: AbortSignal.timeout(240_000),
 			reasoning: "high",
 			output: Output.object({
 				schema: fontSchema,
@@ -281,6 +295,8 @@ Technical requirements:
 			} satisfies GenerationState,
 			{ ex: CACHE_TTL_SECONDS },
 		);
+		// The browser takes the font from this state, so the payment is spent.
+		delivered = true;
 
 		// Compile font to WOFF2
 		let compiled: GenerationState["compiled"];
@@ -331,6 +347,7 @@ Technical requirements:
 		console.log(`[generate-font] Completed job ${jobId}`);
 	} catch (error) {
 		console.error(`[generate-font] Job ${jobId} failed:`, error);
+		if (delivered) return;
 
 		// Store failed state
 		const failedState: GenerationState = {
@@ -342,6 +359,7 @@ Technical requirements:
 			error: error instanceof Error ? error.message : "Generation failed",
 		};
 
+		await access.release();
 		await kv.set(`font:${jobId}`, failedState, { ex: CACHE_TTL_SECONDS });
 	}
 }

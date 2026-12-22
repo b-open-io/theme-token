@@ -27,7 +27,7 @@ import {
 	type PatternSource,
 	randomSeed,
 } from "@/lib/pattern-engine";
-import { FEE_ADDRESS, PATTERN_GENERATION_COST_SATS } from "@/lib/yours-wallet";
+import { generationPrice } from "@/lib/pricing";
 
 // Re-export types for convenience
 export type {
@@ -75,7 +75,7 @@ interface PatternContextType {
 	cloudDrafts: PatternDraft[];
 	isLoadingCloud: boolean;
 	isCloudEnabled: boolean;
-	cloudUsage: { count: number; limit: number } | null;
+	cloudUsage: { count: number } | null;
 	saveDraft: (name?: string) => Promise<PatternDraft | null>;
 	deleteDraft: (id: string) => Promise<boolean>;
 	loadDraft: (draft: PatternDraft) => void;
@@ -121,7 +121,8 @@ export function PatternProvider({ children }: { children: ReactNode }) {
 	// Payment
 	const [requirePayment, setRequirePayment] = useState(false);
 	const [isPaying, setIsPaying] = useState(false);
-	const { status, connect, sendPayment } = useYoursWallet();
+	const { status, connect, payForGeneration, generationFetch, hasPrismPass } =
+		useYoursWallet();
 	const isConnected = status === "connected";
 
 	// Cloud storage
@@ -338,27 +339,25 @@ export function PatternProvider({ children }: { children: ReactNode }) {
 
 				if (requirePayment) {
 					setIsPaying(true);
-					const paymentResult = await sendPayment(
-						FEE_ADDRESS,
-						PATTERN_GENERATION_COST_SATS,
+					const payment = await payForGeneration(
+						generationPrice("generatePattern", { hasPrismPass }),
 					);
 					setIsPaying(false);
-
-					if (!paymentResult) {
-						throw new Error("Payment failed");
-					}
-					paymentTxid = paymentResult.txid;
+					paymentTxid = payment.txid;
 				}
 
-				const response = await fetch("/api/generate-pattern", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						prompt: prompt.trim(),
-						colorMode: "currentColor",
-						paymentTxid,
-					}),
-				});
+				const body = {
+					prompt: prompt.trim(),
+					colorMode: "currentColor",
+					paymentTxid,
+				};
+				const response = requirePayment
+					? await generationFetch("/api/generate-pattern", body)
+					: await fetch("/api/generate-pattern", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify(body),
+						});
 
 				if (!response.ok) {
 					throw new Error("Failed to generate pattern");
@@ -385,7 +384,14 @@ export function PatternProvider({ children }: { children: ReactNode }) {
 				setIsPaying(false);
 			}
 		},
-		[requirePayment, isConnected, connect, sendPayment],
+		[
+			requirePayment,
+			isConnected,
+			connect,
+			payForGeneration,
+			generationFetch,
+			hasPrismPass,
+		],
 	);
 
 	// Derived values

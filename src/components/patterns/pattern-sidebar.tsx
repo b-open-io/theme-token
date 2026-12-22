@@ -28,6 +28,7 @@ import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useYoursWallet } from "@/hooks/use-yours-wallet";
 import {
 	FEATURED_HERO_PATTERNS,
 	GEO_GENERATORS,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/pattern-engine";
 import { getGeoGeneratorLabel } from "@/lib/pattern-sources/geopattern-adapter";
 import { getHeroPatternLabel } from "@/lib/pattern-sources/heropattern-adapter";
+import { getStorageLimits } from "@/lib/storage/tier-limits";
 import { cn } from "@/lib/utils";
 
 export function PatternSidebar() {
@@ -59,6 +61,7 @@ export function PatternSidebar() {
 		loadDraft,
 		refreshCloudDrafts,
 	} = usePatternContext();
+	const { hasPrismPass } = useYoursWallet();
 
 	const [aiPrompt, setAiPrompt] = useState("");
 	const [heroSearch, setHeroSearch] = useState("");
@@ -427,7 +430,8 @@ export function PatternSidebar() {
 								<span className="text-sm font-medium">My Drafts</span>
 								{isCloudEnabled && cloudUsage && (
 									<span className="text-xs text-muted-foreground">
-										({cloudUsage.count}/{cloudUsage.limit})
+										({cloudUsage.count}/
+										{getStorageLimits(hasPrismPass).draftsPerType})
 									</span>
 								)}
 							</div>

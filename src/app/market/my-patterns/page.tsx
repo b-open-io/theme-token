@@ -23,9 +23,12 @@ import {
 	usePatternDrafts,
 } from "@/hooks/use-pattern-drafts";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
+import { getStorageLimits } from "@/lib/storage/tier-limits";
 
 export default function MyPatternsPage() {
-	const { status, connect, inscribePattern, isInscribing } = useYoursWallet();
+	const { status, connect, inscribePattern, isInscribing, hasPrismPass } =
+		useYoursWallet();
+	const limits = getStorageLimits(hasPrismPass);
 	const { openChat, setPendingPrefill } = useSwatchyStore();
 
 	const handleCreateWithSwatchy = useCallback(() => {
@@ -152,8 +155,8 @@ export default function MyPatternsPage() {
 						<h2 className="text-xl font-semibold">My Pattern Drafts</h2>
 						<p className="text-sm text-muted-foreground">
 							{usage
-								? `${usage.count}/${usage.limit} drafts saved`
-								: "Patterns saved to cloud (30-day retention)"}
+								? `${usage.count}/${limits.draftsPerType} drafts saved`
+								: `Patterns saved to cloud (${limits.retentionDays}-day retention)`}
 						</p>
 					</div>
 					<div className="flex items-center gap-2">

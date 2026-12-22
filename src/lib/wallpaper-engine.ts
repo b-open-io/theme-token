@@ -10,11 +10,7 @@
 
 export type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:2";
 export type WallpaperStyle =
-	| "photorealistic"
-	| "artistic"
-	| "abstract"
-	| "minimal"
-	| "3d-render";
+	"photorealistic" | "artistic" | "abstract" | "minimal" | "3d-render";
 export type SourceType = "prompt" | "pattern" | "wallpaper";
 
 export interface WallpaperParams {
