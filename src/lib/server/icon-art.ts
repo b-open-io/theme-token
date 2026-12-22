@@ -158,15 +158,23 @@ async function toHex(color: string): Promise<string> {
 	if (!/^[\w#%.,()\s/-]+$/.test(color)) {
 		throw new Error(`"${color}" isn't a colour.`);
 	}
-	const pixel = await sharp(
+	// A fill that can't be read leaves the group's own, a different one in each
+	// pixel.
+	const pixels = await sharp(
 		Buffer.from(
-			`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="${color}"/></svg>`,
+			`<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"><g fill="#010203"><rect width="1" height="1" fill="${color}"/></g><g fill="#fefdfc"><rect x="1" width="1" height="1" fill="${color}"/></g></svg>`,
 		),
 	)
-		.removeAlpha()
+		.ensureAlpha()
 		.raw()
 		.toBuffer();
-	return `#${pixel.subarray(0, 3).toString("hex")}`;
+	const [first, second] = [0, 4].map((i) =>
+		pixels.subarray(i, i + 3).toString("hex"),
+	);
+	if (first !== second || pixels[3] === 0) {
+		throw new Error(`"${color}" isn't a colour a favicon can use.`);
+	}
+	return `#${first}`;
 }
 
 /** Black or white, whichever reads better on `hex`. */
@@ -199,6 +207,22 @@ export async function drawFavicon(
 	style: FaviconStyle,
 	abortSignal: AbortSignal,
 ): Promise<{ svg: string; pngBySize: Record<number, string> }> {
+	const { size, padding, radius } = style;
+	const background =
+		style.background === "transparent"
+			? null
+			: await toHex(
+					style.background === "theme"
+						? style.themeColor
+						: style.backgroundColor,
+				);
+	const color =
+		style.foreground !== "currentColor"
+			? await toHex(style.foreground)
+			: background
+				? readableOn(background)
+				: await toHex(style.themeColor);
+
 	const { output } = await generateText({
 		model: AI_MODELS.icon,
 		abortSignal,
@@ -219,22 +243,6 @@ Prefer bold filled shapes over thin lines; strokes are 2.5 wide. ${
 	if (!checkPaths(output.paths)) {
 		throw new Error("The favicon couldn't be drawn.");
 	}
-
-	const { size, padding, radius } = style;
-	const background =
-		style.background === "transparent"
-			? null
-			: await toHex(
-					style.background === "theme"
-						? style.themeColor
-						: style.backgroundColor,
-				);
-	const color =
-		style.foreground !== "currentColor"
-			? await toHex(style.foreground)
-			: background
-				? readableOn(background)
-				: await toHex(style.themeColor);
 
 	const backdrop = background
 		? `<rect width="${FAVICON_BOX}" height="${FAVICON_BOX}" rx="${radius}" fill="${background}"/>`

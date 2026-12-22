@@ -13,10 +13,17 @@ mock.module("@vercel/kv", () => ({
 		},
 		del: async (key: string) => Number(store.delete(key)),
 		mget: async (...keys: string[]) => keys.map((k) => store.get(k) ?? null),
-		scan: async (_: string, { match }: { match: string }) => [
-			"0",
-			[...store.keys()].filter((k) => k.startsWith(match.slice(0, -1))),
-		],
+		// One key a step, as a store full of other people's drafts would.
+		scan: async (cursor: string, { match }: { match: string }) => {
+			const keys = [...store.keys()];
+			const next = Number(cursor) + 1;
+			return [
+				next < keys.length ? String(next) : "0",
+				keys
+					.slice(next - 1, next)
+					.filter((k) => k.startsWith(match.slice(0, -1))),
+			];
+		},
 	},
 }));
 
@@ -98,6 +105,25 @@ describe("drafts belong to the wallet that signs", () => {
 			signer: owner,
 		});
 		expect(deleted.status).toBe(200);
+	});
+
+	test("the list has all of them, newest first", async () => {
+		const first = store.get(
+			[...store.keys()].find((k) => k.endsWith(id)) ?? "",
+		);
+		const { userId } = first as { userId: string };
+		for (let i = 1; i <= 24; i++) {
+			store.set(`drafts:theme:someone:${i}`, { id: `other-${i}` });
+			store.set(`drafts:theme:${userId}:${i}`, {
+				id: `${i}`,
+				userId,
+				createdAt: i,
+			});
+		}
+		const list = await send(drafts.GET, LIST, { signer: owner });
+		const ids = (await list.json()).drafts.map((d: { id: string }) => d.id);
+		expect(ids).toHaveLength(25);
+		expect(ids.slice(0, 3)).toEqual([id, "24", "23"]);
 	});
 
 	test("another wallet doesn't see them", async () => {

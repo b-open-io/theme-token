@@ -25,6 +25,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { fileNames } from "@/lib/browser-files";
 import {
 	type FaviconBackground,
 	type FaviconShape,
@@ -401,19 +402,21 @@ export default function IconStudioPage() {
 									<Button
 										variant="outline"
 										size="sm"
-										onClick={() =>
+										onClick={() => {
+											const icons = Object.entries(
+												iconSet.generated.iconsByName,
+											);
+											const files = fileNames(
+												icons.map(([name]) => name),
+												"svg",
+											);
 											downloadZip(
 												"icons.zip",
 												Object.fromEntries(
-													Object.entries(iconSet.generated.iconsByName).map(
-														([name, svg]) => [
-															`${name.replace(/[^\w-]+/g, "-")}.svg`,
-															{ data: svg },
-														],
-													),
+													icons.map(([, svg], i) => [files[i], { data: svg }]),
 												),
-											)
-										}
+											);
+										}}
 									>
 										<Download data-icon="inline-start" />
 										Download

@@ -131,8 +131,6 @@ export interface DraftListResponse {
 		bytesUsed: number;
 		bytesLimit: number;
 	};
-	hasMore: boolean;
-	nextCursor?: string;
 }
 
 /**
