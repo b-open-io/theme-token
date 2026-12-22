@@ -6,6 +6,11 @@ import { MotionConfig } from "framer-motion";
 import { type ReactNode, useState } from "react";
 import { BsvRateProvider } from "@/hooks/use-bsv-rate-context";
 import { WalletProvider } from "@/hooks/use-yours-wallet";
+import { connectAnyWallet } from "@/lib/connect-wallet";
+
+const WALLETS = [
+	{ type: "wallet", name: "BSV wallet", connect: connectAnyWallet },
+];
 
 export function Providers({ children }: { children: ReactNode }) {
 	const [queryClient] = useState(
@@ -22,16 +27,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
 	return (
 		<QueryClientProvider client={queryClient}>
-			<OneSatWalletProvider
-				autoDetect
-				providers={[
-					{
-						type: "onesat",
-						name: "1Sat Wallet",
-						url: "https://1satwallet.com",
-					},
-				]}
-			>
+			<OneSatWalletProvider providers={WALLETS}>
 				<WalletProvider>
 					<BsvRateProvider>
 						<MotionConfig reducedMotion="user">{children}</MotionConfig>

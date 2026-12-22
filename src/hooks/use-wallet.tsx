@@ -522,7 +522,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 	const connect = useCallback(async () => {
 		setError(null);
 		try {
-			await oneSatConnect();
+			// Named, so that a failure comes back as an error.
+			await oneSatConnect("wallet");
 			// Data fetch will be triggered by the status change effect above
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Connection failed");
