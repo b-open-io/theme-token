@@ -61,9 +61,9 @@ export async function createDraft(
 		);
 		blobUrl = result.url;
 		sizeBytes = result.size;
-	} else if (request.data) {
+	} else {
 		// For JSON data, calculate size
-		sizeBytes = JSON.stringify(request.data).length;
+		sizeBytes = request.data ? JSON.stringify(request.data).length : 0;
 
 		const canCreate = await canCreateDraft(userId, request.type, sizeBytes);
 		if (!canCreate.allowed) {

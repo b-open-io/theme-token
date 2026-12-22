@@ -126,6 +126,18 @@ describe("drafts belong to the wallet that signs", () => {
 		expect(ids.slice(0, 3)).toEqual([id, "24", "23"]);
 	});
 
+	test("the limit counts drafts without content too", async () => {
+		const save = () =>
+			send(drafts.POST, "/api/drafts", {
+				method: "POST",
+				body: JSON.stringify({ type: "theme", name: "Empty" }),
+				signer: owner,
+			});
+		const statuses: number[] = [];
+		for (let i = 0; i < 5; i++) statuses.push((await save()).status);
+		expect(statuses).toEqual([201, 201, 201, 201, 403]);
+	});
+
 	test("another wallet doesn't see them", async () => {
 		const signer = newWallet();
 		const list = await send(drafts.GET, LIST, { signer });
