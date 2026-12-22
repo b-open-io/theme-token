@@ -16,8 +16,7 @@ import {
 	getDraft,
 	updateDraftMetadata,
 } from "@/lib/storage";
-
-const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
+import { DRAFT_TYPES } from "@/lib/storage/types";
 
 interface RouteParams {
 	params: Promise<{ id: string }>;
@@ -35,9 +34,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 		const { searchParams } = new URL(request.url);
 		const type = searchParams.get("type") as DraftType | null;
 
-		if (!type || !VALID_TYPES.includes(type)) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
@@ -67,9 +66,9 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 		const { searchParams } = new URL(request.url);
 		const type = searchParams.get("type") as DraftType | null;
 
-		if (!type || !VALID_TYPES.includes(type)) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
@@ -110,9 +109,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 		const { id } = await params;
 		const { type, name, prompt, style } = JSON.parse(rawBody);
 
-		if (!type || !VALID_TYPES.includes(type)) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}

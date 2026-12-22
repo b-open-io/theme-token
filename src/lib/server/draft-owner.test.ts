@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { PrivateKey, ProtoWallet, type WalletInterface } from "@bsv/sdk";
 import { AUTH_TOKEN_HEADER, signedTarget } from "@/lib/request-token";
+import { DRAFT_TYPES } from "@/lib/storage/types";
 import { DEPOSIT_KEY, signRequest } from "@/lib/wallet-auth";
 
 const store = new Map<string, unknown>();
@@ -136,6 +137,26 @@ describe("drafts belong to the wallet that signs", () => {
 		const statuses: number[] = [];
 		for (let i = 0; i < 5; i++) statuses.push((await save()).status);
 		expect(statuses).toEqual([201, 201, 201, 201, 403]);
+	});
+
+	test("the owner can list and open every type", async () => {
+		for (const type of DRAFT_TYPES) {
+			const saved = await send(drafts.POST, "/api/drafts", {
+				method: "POST",
+				body: JSON.stringify({ type, name: "One", data: {} }),
+				signer: owner,
+			});
+			const { draft } = await saved.json();
+			const list = await send(drafts.GET, `/api/drafts?type=${type}`, {
+				signer: owner,
+			});
+			const ids = (await list.json()).drafts.map((d: { id: string }) => d.id);
+			expect(ids).toContain(draft.id);
+			const path = `/api/drafts/${draft.id}?type=${type}`;
+			expect((await send(oneDraft.GET, path, { signer: owner })).status).toBe(
+				200,
+			);
+		}
 	});
 
 	test("another wallet doesn't see them", async () => {

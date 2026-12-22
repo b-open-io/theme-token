@@ -17,8 +17,7 @@ import {
 	getTierLimits,
 	listDrafts,
 } from "@/lib/storage";
-
-const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
+import { DRAFT_TYPES } from "@/lib/storage/types";
 
 /**
  * POST /api/drafts
@@ -43,9 +42,9 @@ export async function POST(request: NextRequest) {
 			JSON.parse(rawBody);
 
 		// Validate required fields
-		if (!type || !VALID_TYPES.includes(type)) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
@@ -103,9 +102,9 @@ export async function GET(request: NextRequest) {
 		const { searchParams } = new URL(request.url);
 		const type = searchParams.get("type") as DraftType | null;
 
-		if (!type || !VALID_TYPES.includes(type)) {
+		if (!type || !DRAFT_TYPES.includes(type)) {
 			return NextResponse.json(
-				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
+				{ error: `Invalid type. Must be one of: ${DRAFT_TYPES.join(", ")}` },
 				{ status: 400 },
 			);
 		}
