@@ -8,12 +8,7 @@ interface JsonSyntaxProps {
 }
 
 type TokenType =
-	| "key"
-	| "string"
-	| "number"
-	| "boolean"
-	| "null"
-	| "punctuation";
+	"key" | "string" | "number" | "boolean" | "null" | "punctuation";
 
 interface Token {
 	type: TokenType;

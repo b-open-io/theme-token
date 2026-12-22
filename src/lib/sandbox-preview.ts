@@ -193,10 +193,11 @@ async function ensureSandbox(): Promise<Sandbox> {
 	const sandbox =
 		cached?.sandbox ??
 		(await Sandbox.create({
-			source: sourceUrl ? { type: "git", url: sourceUrl, depth: 1 } : undefined,
+			...(sourceUrl && {
+				source: { type: "git" as const, url: sourceUrl, depth: 1 },
+			}),
 			ports: [PORT],
 			timeout: SANDBOX_TTL_MS,
-			runtime: "node24",
 			resources: { vcpus: 2 },
 		}));
 

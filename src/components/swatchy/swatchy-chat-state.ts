@@ -31,10 +31,7 @@ export function getGeneratedThemeHandoff(
 }
 
 export type GenerationPresentationStatus =
-	| "idle"
-	| "generating"
-	| "success"
-	| "error";
+	"idle" | "generating" | "success" | "error";
 
 export type ToolPresentationKind =
 	| "payment"
