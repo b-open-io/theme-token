@@ -9,7 +9,12 @@ import {
 } from "bun:test";
 import * as actualAI from "ai";
 import { AI_MODELS } from "@/lib/ai-models";
-import { fakeNetwork, makePayment, restoreNetwork } from "@/lib/test-support";
+import {
+	fakeNetwork,
+	kvStore,
+	makePayment,
+	restoreNetwork,
+} from "@/lib/test-support";
 
 const style = {
 	background: "oklch(0.98 0.01 250)",
@@ -55,6 +60,13 @@ mock.module("ai", () => ({
 	generateText: generateTextMock,
 }));
 
+const background: Promise<unknown>[] = [];
+mock.module("@vercel/functions", () => ({
+	waitUntil: (task: Promise<unknown>) => background.push(task),
+}));
+
+const { kv } = await import("@vercel/kv");
+const fontRoute = await import("./generate-font/route");
 const themeRoute = await import("./generate-theme/route");
 const wallpaperRoute = await import("./generate-wallpaper/route");
 
@@ -195,5 +207,35 @@ describe("AI generation routes", () => {
 		expect(options.model).toBe("openai/gpt-image-2");
 		expect(options.aspectRatio).toBe("9:16");
 		expect(options.prompt.images[0]).toBe("data:image/png;base64,aW1hZ2U=");
+	});
+
+	test("a delivered font keeps its payment when a later step fails", async () => {
+		const payment = makePayment(10_000_000);
+		const post = () =>
+			fontRoute.POST(
+				new Request("http://localhost/api/generate-font", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ prompt: "A bold sans", payment }),
+				}) as never,
+			);
+		const set = kv.set;
+		kv.set = (async (key: string, value: { status?: string }, options) => {
+			if (value.status === "complete") throw new Error("KV is down");
+			return set(key, value, options);
+		}) as typeof kv.set;
+		try {
+			const response = await post();
+			const { jobId } = await response.json();
+			await Promise.all(background);
+
+			expect(kvStore.get(`font:${jobId}`)).toMatchObject({
+				status: "compiling",
+				font: { name: "Night Ride" },
+			});
+			expect((await post()).status).toBe(409);
+		} finally {
+			kv.set = set;
+		}
 	});
 });

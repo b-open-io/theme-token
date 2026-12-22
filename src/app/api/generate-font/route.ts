@@ -166,6 +166,7 @@ async function runFontGeneration(
 	access: Access,
 	previousFont?: PreviousFontData,
 ) {
+	let delivered = false;
 	try {
 		// Build seeded remix context if previous font provided
 		const seedContext = previousFont
@@ -292,6 +293,8 @@ Technical requirements:
 			} satisfies GenerationState,
 			{ ex: CACHE_TTL_SECONDS },
 		);
+		// The browser takes the font from this state, so the payment is spent.
+		delivered = true;
 
 		// Compile font to WOFF2
 		let compiled: GenerationState["compiled"];
@@ -342,6 +345,7 @@ Technical requirements:
 		console.log(`[generate-font] Completed job ${jobId}`);
 	} catch (error) {
 		console.error(`[generate-font] Job ${jobId} failed:`, error);
+		if (delivered) return;
 
 		// Store failed state
 		const failedState: GenerationState = {
