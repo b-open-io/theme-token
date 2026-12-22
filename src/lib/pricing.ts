@@ -1,19 +1,21 @@
 /**
  * Centralized pricing configuration for Theme Token
  *
- * All prices in satoshis. Use getPriceWithDiscount() to get final price
- * after applying any applicable discounts (e.g., Prism Pass).
+ * All prices in satoshis. Browser and server both price a generation with
+ * `generationPrice`, so what the wallet pays is what the server asks for.
  */
 
-/** Prism Pass collection ID - used to identify membership NFTs */
-export const PRISM_PASS_COLLECTION_ID =
-	"b21570b4d31da8875c79c9feeaf600204cad5f9819f23ae4c1eb12ba05dfc822_0";
+/** Where generation payments go. */
+export const FEE_ADDRESS = "15q8YQSqUa9uTh6gh4AVixxq29xkpBBP9z";
 
-/** Prism Pass price in USD */
-export const PRISM_PASS_USD_PRICE = 4;
-
-/** Discount multiplier for Prism Pass holders (0.5 = 50% off) */
+/** What a Prism Pass holder pays of the full price (0.5 = 50% off) */
 export const PRISM_PASS_DISCOUNT = 0.5;
+
+/** Generations a wallet gets before it pays. */
+export const FREE_GENERATIONS_PER_IDENTITY = 1;
+
+/** A remix of an existing theme or font by the premium model costs this many times more. */
+const PREMIUM_REMIX_MULTIPLIER = 5;
 
 /**
  * Convert USD to satoshis using exchange rate
@@ -44,22 +46,19 @@ export function formatBsv(satoshis: number): string {
  */
 export const BASE_PRICES = {
 	// AI Generation
-	generateTheme: 1_000_000, // 1M sats (~$0.01 BSV)
-	generateFont: 10_000_000, // 10M sats (~$0.10 BSV)
-	generatePattern: 1_000_000, // 1M sats (~$0.01 BSV)
-	generateIconSet: 5_000_000, // 5M sats (~$0.05 BSV)
-	generateFavicon: 1_000_000, // 1M sats (~$0.01 BSV)
-	generateWallpaper: 1_000_000, // 1M sats (~$0.01 BSV)
-	generateBlock: 1_000_000, // 1M sats (~$0.01 BSV)
-	generateComponent: 500_000, // 500K sats (~$0.005 BSV)
-	createProject: 1_000_000, // 1M sats (~$0.01 BSV) - compose assets into preset
+	generateTheme: 1_000_000, // 1M sats (0.01 BSV)
+	generateFont: 10_000_000, // 10M sats (0.10 BSV)
+	generatePattern: 1_000_000, // 1M sats (0.01 BSV)
+	generateIconSet: 5_000_000, // 5M sats (0.05 BSV)
+	generateFavicon: 1_000_000, // 1M sats (0.01 BSV)
+	generateWallpaper: 1_000_000, // 1M sats (0.01 BSV)
+	generateBlock: 1_000_000, // 1M sats (0.01 BSV)
+	generateComponent: 500_000, // 500K sats (0.005 BSV)
+	createProject: 1_000_000, // 1M sats (0.01 BSV) - compose assets into preset
 
 	// Inscription fees (approximate, actual may vary by size)
 	inscriptionBase: 1_000, // Base inscription fee
 	inscriptionPerByte: 1, // Per byte of data
-
-	// Prism Pass mint cost (inscription fee only, no generation)
-	prismPassMint: 1_000, // Minimal fee for the inscription
 } as const;
 
 export type PricingTool = keyof typeof BASE_PRICES;
@@ -95,6 +94,16 @@ export function getPrice(tool: PricingTool, hasPrismPass = false): number {
 	}
 
 	return basePrice;
+}
+
+/** What one generation costs, in satoshis. */
+export function generationPrice(
+	tool: PricingTool,
+	{ hasPrismPass = false, premiumRemix = false } = {},
+): number {
+	return (
+		getPrice(tool, hasPrismPass) * (premiumRemix ? PREMIUM_REMIX_MULTIPLIER : 1)
+	);
 }
 
 /**

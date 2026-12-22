@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { paidRoute } from "@/lib/server/generation-access";
 
 type IconSetStyle = "outline" | "solid";
 
@@ -79,7 +80,9 @@ function iconSvg({
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = paidRoute("generateIconSet", generate);
+
+async function generate(request: NextRequest) {
 	try {
 		const body = (await request.json()) as GenerateIconSetRequest;
 

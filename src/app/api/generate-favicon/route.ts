@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { paidRoute } from "@/lib/server/generation-access";
 
 type FaviconShape = "glyph" | "badge";
 type FaviconBackground = "transparent" | "theme" | "solid";
@@ -62,7 +63,9 @@ function buildFaviconSvg(prompt: string, params: FaviconParams): string {
 const TRANSPARENT_PNG_1X1_BASE64 =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Wj1kAAAAASUVORK5CYII=";
 
-export async function POST(request: NextRequest) {
+export const POST = paidRoute("generateFavicon", generate);
+
+async function generate(request: NextRequest) {
 	try {
 		const body = (await request.json()) as GenerateFaviconRequest;
 		const params = body.params;

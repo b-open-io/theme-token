@@ -1,6 +1,15 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	mock,
+	test,
+} from "bun:test";
 import * as actualAI from "ai";
 import { AI_MODELS } from "@/lib/ai-models";
+import { fakeNetwork, makePayment, restoreNetwork } from "@/lib/test-support";
 
 const style = {
 	background: "oklch(0.98 0.01 250)",
@@ -50,6 +59,8 @@ const themeRoute = await import("./generate-theme/route");
 const wallpaperRoute = await import("./generate-wallpaper/route");
 
 describe("AI generation routes", () => {
+	beforeAll(fakeNetwork);
+	afterAll(restoreNetwork);
 	beforeEach(() => {
 		generateTextMock.mockClear();
 		generateImageMock.mockClear();
@@ -60,7 +71,10 @@ describe("AI generation routes", () => {
 			new Request("http://localhost/api/generate-theme", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: "A neon night theme" }),
+				body: JSON.stringify({
+					prompt: "A neon night theme",
+					payment: makePayment(1_000_000),
+				}),
 			}) as never,
 		);
 
@@ -87,7 +101,11 @@ describe("AI generation routes", () => {
 			new Request("http://localhost/api/generate-theme", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: "Editorial", model: "grok-4.6" }),
+				body: JSON.stringify({
+					prompt: "Editorial",
+					model: "grok-4.6",
+					payment: makePayment(1_000_000),
+				}),
 			}) as never,
 		);
 
@@ -110,6 +128,7 @@ describe("AI generation routes", () => {
 				body: JSON.stringify({
 					prompt: "Use this neon mood",
 					inspirationImage,
+					payment: makePayment(1_000_000),
 				}),
 			}) as never,
 		);
@@ -137,6 +156,7 @@ describe("AI generation routes", () => {
 				body: JSON.stringify({
 					prompt: "Use this",
 					inspirationImage: "https://example.com/image.png",
+					payment: makePayment(1_000_000),
 				}),
 			}) as never,
 		);
@@ -154,6 +174,7 @@ describe("AI generation routes", () => {
 					prompt: "A quiet neon skyline",
 					aspectRatio: "9:16",
 					sourceImage: "aW1hZ2U=",
+					payment: makePayment(1_000_000),
 				}),
 			}) as never,
 		);

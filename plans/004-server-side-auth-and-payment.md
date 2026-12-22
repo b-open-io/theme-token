@@ -1,11 +1,5 @@
 # Plan 004: Server-side identity proof + payment verification (auth foundation)
 
-> **⚠️ DO NOT auto-execute.** Unlike plans 001–003, this one has unresolved
-> product/design decisions (see "Decisions required"). It must be reviewed and
-> the decisions locked before an executor is dispatched. It is recorded now so
-> the three linked findings aren't lost and so the design is captured in one
-> place.
-
 ## Status
 
 - **Priority**: P1 (highest *impact*, but gated on decisions)
@@ -14,6 +8,42 @@
 - **Depends on**: a verification baseline (a `bun test` runner — recommended finding #7, not yet written as a plan) **should land first** so the payment-verification and signature logic ship with tests.
 - **Category**: security
 - **Planned at**: commit `376f684`, 2026-06-16
+
+## What is done
+
+The paid generation routes decide on the server who may run them, in
+`src/lib/server/generation-access.ts`:
+
+- **Payments.** The request carries the payment transaction itself. The server
+  checks that it pays `FEE_ADDRESS` the price of that tool, that the network
+  accepted it, that the requester made it (it commits to the hash of a secret
+  only the payer's browser has), and that it hasn't been used. A failed
+  generation gives the payment back.
+- **Member price.** The request names a Prism Pass and is signed with
+  `bitcoin-auth` by the key that holds it. `src/lib/server/pass-check.ts` reads
+  the pass from the chain: minted in our collection, signed by its issuer, for a
+  period that covers today, unspent. The draft limits use the same check.
+- **Free generation.** One per wallet (`FREE_GENERATIONS_PER_IDENTITY`), counted
+  against the deposit address whose key signed the request.
+- **Admins.** By the identity key that signed the request.
+
+## What is left
+
+1. **Draft ownership (finding 2).** `/api/drafts`, `/api/drafts/[id]` and
+   `/api/user/storage` still trust the `userId` they are sent, so anyone who
+   knows an address can list, change or delete its drafts. One pass can also
+   lift the limits of more than one address.
+2. **Sandbox routes (finding 3).** `preview-*-sandbox` run for anyone.
+3. **Patterns.** Pattern studio is free, so `generate-pattern` asks for no
+   payment. Swatchy still charges for a pattern.
+4. **Swatchy chat.** `/api/swatchy` runs a model for anyone, without a limit.
+5. **New wallets.** Each new wallet gets its free generation, so somebody can
+   make wallets to get more.
+6. **Issuer key changes.** The pass check expects one issuer key for the whole
+   collection. If MintFlow ever signs a later period with another key, the check
+   has to follow that change.
+
+The sections below are the original plan.
 
 ## Why this matters
 

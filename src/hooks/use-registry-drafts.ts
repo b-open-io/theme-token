@@ -41,16 +41,14 @@ export interface RegistryDraft {
 }
 
 export function useRegistryDrafts() {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, postDraft } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const isCloudEnabled = isConnected && !!ordAddress;
 
 	const [drafts, setDrafts] = useState<RegistryDraft[]>([]);
 	const [loading, setLoading] = useState(false);
-	const [usage, setUsage] = useState<{ count: number; limit: number } | null>(
-		null,
-	);
+	const [usage, setUsage] = useState<{ count: number } | null>(null);
 	const hasFetched = useRef(false);
 
 	/**
@@ -129,22 +127,18 @@ export function useRegistryDrafts() {
 				// Serialize the manifest to JSON
 				const _manifestJson = JSON.stringify(manifest);
 
-				const response = await fetch("/api/drafts", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						userId: ordAddress,
-						type: "registry",
-						name: manifest.name,
-						data: {
-							manifest,
-							paymentTxid,
-							status,
-						},
-						metadata: {
-							sourceType: "ai",
-						},
-					}),
+				const response = await postDraft({
+					userId: ordAddress,
+					type: "registry",
+					name: manifest.name,
+					data: {
+						manifest,
+						paymentTxid,
+						status,
+					},
+					metadata: {
+						sourceType: "ai",
+					},
 				});
 
 				if (!response.ok) {
@@ -178,7 +172,7 @@ export function useRegistryDrafts() {
 				return null;
 			}
 		},
-		[ordAddress, usage],
+		[ordAddress, usage, postDraft],
 	);
 
 	/**

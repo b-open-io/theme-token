@@ -205,30 +205,30 @@ export async function inscribeImage(
 }
 
 /**
- * Send BSV to a recipient address.
+ * Pay an address, with one hash alongside in an OP_RETURN output. Returns the
+ * transaction as Atomic BEEF hex, which is what a server needs to check it.
  */
 export async function sendPayment(
 	wallet: WalletInterface,
 	recipientAddress: string,
 	amountSatoshis: number,
-): Promise<{ txid: string; rawtx?: string }> {
+	dataHash: string,
+): Promise<{ txid: string; beef: string }> {
 	const ctx = createWalletContext(wallet);
 
 	const result = await sendBsv.execute(ctx, {
-		requests: [{ address: recipientAddress, satoshis: amountSatoshis }],
+		requests: [
+			{ address: recipientAddress, satoshis: amountSatoshis },
+			{ data: [dataHash], satoshis: 0 },
+		],
 	});
 
 	if (result.error) {
 		throw new Error(`Payment failed: ${result.error}`);
 	}
-
-	if (!result.txid) {
-		throw new Error("Payment succeeded but no txid was returned");
+	if (!result.txid || !result.tx) {
+		throw new Error("The wallet didn't return the payment it sent.");
 	}
 
-	// @1sat/actions now returns the raw tx as a byte array (`tx`); expose hex.
-	return {
-		txid: result.txid,
-		rawtx: result.tx ? Utils.toHex(result.tx) : undefined,
-	};
+	return { txid: result.txid, beef: Utils.toHex(result.tx) };
 }

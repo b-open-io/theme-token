@@ -25,16 +25,14 @@ export interface FontDraft {
 }
 
 export function useFontDrafts() {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, postDraft } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const isCloudEnabled = isConnected && !!ordAddress;
 
 	const [drafts, setDrafts] = useState<FontDraft[]>([]);
 	const [loading, setLoading] = useState(false);
-	const [usage, setUsage] = useState<{ count: number; limit: number } | null>(
-		null,
-	);
+	const [usage, setUsage] = useState<{ count: number } | null>(null);
 	const hasFetched = useRef(false);
 
 	/**
@@ -110,23 +108,19 @@ export function useFontDrafts() {
 			if (!ordAddress) return null;
 
 			try {
-				const response = await fetch("/api/drafts", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						userId: ordAddress,
-						type: "font",
-						name: familyName,
-						base64: base64Data,
-						mimeType,
-						data: {
-							familyName,
-							fileName,
-						},
-						metadata: {
-							sourceType: "upload",
-						},
-					}),
+				const response = await postDraft({
+					userId: ordAddress,
+					type: "font",
+					name: familyName,
+					base64: base64Data,
+					mimeType,
+					data: {
+						familyName,
+						fileName,
+					},
+					metadata: {
+						sourceType: "upload",
+					},
 				});
 
 				if (!response.ok) {
@@ -161,7 +155,7 @@ export function useFontDrafts() {
 				return null;
 			}
 		},
-		[ordAddress, usage],
+		[ordAddress, usage, postDraft],
 	);
 
 	/**

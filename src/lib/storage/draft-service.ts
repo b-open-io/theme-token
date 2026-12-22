@@ -28,6 +28,7 @@ import {
  *
  * For binary assets (wallpapers, patterns, fonts), pass base64Data and mimeType.
  * For JSON assets (themes), pass data directly.
+ * `member` is whether the Prism Pass limits apply.
  */
 export async function createDraft(
 	userId: string,
@@ -36,6 +37,7 @@ export async function createDraft(
 		base64: string;
 		mimeType: string;
 	},
+	member = false,
 ): Promise<Draft> {
 	const id = generateDraftId(request.type);
 	let blobUrl: string | undefined;
@@ -47,7 +49,12 @@ export async function createDraft(
 		const buffer = Buffer.from(binaryData.base64, "base64");
 		sizeBytes = buffer.length;
 
-		const canCreate = await canCreateDraft(userId, request.type, sizeBytes);
+		const canCreate = await canCreateDraft(
+			userId,
+			request.type,
+			sizeBytes,
+			member,
+		);
 		if (!canCreate.allowed) {
 			throw new Error(canCreate.reason);
 		}
@@ -65,15 +72,16 @@ export async function createDraft(
 		// For JSON data, calculate size
 		sizeBytes = JSON.stringify(request.data).length;
 
-		const canCreate = await canCreateDraft(userId, request.type, sizeBytes);
+		const canCreate = await canCreateDraft(
+			userId,
+			request.type,
+			sizeBytes,
+			member,
+		);
 		if (!canCreate.allowed) {
 			throw new Error(canCreate.reason);
 		}
 	}
-
-	// Get user's tier for expiration calculation
-	const userRecord = await getUserStorageRecord(userId);
-	const expiresAt = calculateExpiresAt(userRecord.tier);
 
 	// Create metadata
 	const metadata: DraftMetadata = {
@@ -85,7 +93,7 @@ export async function createDraft(
 		data: binaryData ? undefined : request.data,
 		createdAt: Date.now(),
 		updatedAt: Date.now(),
-		expiresAt: expiresAt ?? Date.now() + 365 * 24 * 60 * 60 * 1000, // Fallback: 1 year
+		expiresAt: calculateExpiresAt(member),
 		sizeBytes,
 		mimeType: binaryData?.mimeType ?? "application/json",
 		prompt: request.metadata?.prompt,
@@ -201,9 +209,7 @@ export async function listDrafts(
 		drafts: drafts.slice(0, limit),
 		usage: {
 			count: userRecord.draftsCount[draftKey],
-			limit: 5, // Will be overridden by tier limits in API response
 			bytesUsed: userRecord.blobBytesUsed,
-			bytesLimit: 50 * 1024 * 1024, // Will be overridden
 		},
 		hasMore: keys.length > limit || nextCursor !== "0",
 		nextCursor: nextCursor !== "0" ? nextCursor : undefined,

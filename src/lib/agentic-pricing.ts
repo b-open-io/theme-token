@@ -2,8 +2,9 @@ import {
 	BASE_PRICES,
 	formatSatoshis,
 	PRISM_PASS_DISCOUNT,
-	PRISM_PASS_USD_PRICE,
 } from "@/lib/pricing";
+import { formatPassPeriod, PRISM_PASS } from "@/lib/prism-pass";
+import { formatBytes, MEMBER_LIMITS } from "@/lib/storage/tier-limits";
 
 export const AGENTIC_PRICING_MARKDOWN = `# Theme Token pricing
 
@@ -28,10 +29,10 @@ the current BSV exchange rate.
 
 ## Prism Pass
 
-Prism Pass is listed at $${PRISM_PASS_USD_PRICE} USD, converted to BSV at the
-current exchange rate. A wallet transaction is required to mint the pass.
-Pass holders receive ${PRISM_PASS_DISCOUNT * 100}% off the AI generation prices
-above and extended hosted draft storage.
+${PRISM_PASS.name} is a membership for $${PRISM_PASS.usdPrice} USD, valid ${formatPassPeriod(PRISM_PASS)}.
+The wallet that holds it gets ${PRISM_PASS_DISCOUNT * 100}% off the AI generation
+prices above, ${MEMBER_LIMITS.draftsPerType} drafts per asset type kept for ${MEMBER_LIMITS.retentionDays} days, and
+${formatBytes(MEMBER_LIMITS.blobStorageBytes)} of draft storage.
 
 ## Publishing costs
 

@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_MODELS, wantsPremiumModel } from "@/lib/ai-models";
 import { FONT_NAMES, SYSTEM_FONTS, sanitizeStyleModeFonts } from "@/lib/fonts";
+import { type Access, paidRoute } from "@/lib/server/generation-access";
 import { createDraft } from "@/lib/storage";
 import { generateTintsPalette } from "@/lib/tints";
 
@@ -131,7 +132,9 @@ const themeSchema = z.object({
 	dark: styleModeSchema.describe("Dark mode colors"),
 });
 
-export async function POST(request: NextRequest) {
+export const POST = paidRoute("generateTheme", generate);
+
+async function generate(request: NextRequest, access: Access) {
 	try {
 		const body = await request.json();
 		const {
@@ -142,7 +145,6 @@ export async function POST(request: NextRequest) {
 			model,
 			previousTheme,
 			userId,
-			paymentTxid,
 			inspirationImage: rawInspirationImage,
 		} = body;
 		let inspirationImage: string | null;
@@ -353,12 +355,21 @@ Maintain the core identity and color harmony but apply the user's modifications.
 		let draftId: string | undefined;
 		if (userId && typeof userId === "string") {
 			try {
-				const draft = await createDraft(userId, {
-					type: "theme",
-					name: themeToken.name,
-					data: { theme: themeToken, paymentTxid, status: "draft" },
-					metadata: { prompt: userPrompt, sourceType: "ai" },
-				});
+				const draft = await createDraft(
+					userId,
+					{
+						type: "theme",
+						name: themeToken.name,
+						data: {
+							theme: themeToken,
+							paymentTxid: access.txid,
+							status: "draft",
+						},
+						metadata: { prompt: userPrompt, sourceType: "ai" },
+					},
+					undefined,
+					access.member,
+				);
 				draftId = draft.id;
 			} catch (storageError) {
 				console.error("Failed to save theme to cloud storage:", storageError);

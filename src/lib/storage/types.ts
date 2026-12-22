@@ -3,13 +3,12 @@
  *
  * Storage architecture:
  * - Vercel Blob: Binary assets (images, fonts, SVGs)
- * - Vercel KV: Metadata, usage tracking, tier info
+ * - Vercel KV: Metadata, usage tracking
  * - localStorage: Offline cache, anonymous fallback
  * - Blockchain: Permanent inscriptions (1Sat Ordinals)
  */
 
 export type DraftType = "theme" | "wallpaper" | "pattern" | "font" | "registry";
-export type StorageTier = "free" | "basic" | "pro" | "unlimited";
 
 /**
  * User storage record stored in Vercel KV
@@ -17,8 +16,6 @@ export type StorageTier = "free" | "basic" | "pro" | "unlimited";
  */
 export interface UserStorageRecord {
 	userId: string; // ordAddress
-	tier: StorageTier;
-	subscriptionNftOrigin?: string; // NFT origin if subscribed
 
 	draftsCount: {
 		themes: number;
@@ -51,7 +48,7 @@ export interface DraftMetadata {
 	// Timestamps
 	createdAt: number;
 	updatedAt: number;
-	expiresAt: number; // Auto-delete timestamp based on tier
+	expiresAt: number; // Auto-delete timestamp
 
 	// Size tracking
 	sizeBytes: number;
@@ -101,9 +98,8 @@ export interface CreateDraftRequest {
  * Storage usage response
  */
 export interface StorageUsage {
-	tier: StorageTier;
-	tierExpiresAt: number | null;
-	subscriptionNftOrigin?: string;
+	/** Whether the Prism Pass limits apply */
+	member: boolean;
 
 	usage: {
 		themes: { count: number; limit: number };
@@ -127,9 +123,7 @@ export interface DraftListResponse {
 	drafts: DraftMetadata[];
 	usage: {
 		count: number;
-		limit: number;
 		bytesUsed: number;
-		bytesLimit: number;
 	};
 	hasMore: boolean;
 	nextCursor?: string;

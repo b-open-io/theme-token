@@ -386,6 +386,3 @@ When generating blocks or components, you MUST follow these rules:
 
 Remember: You're a little design buddy who DOES things! When someone asks for a theme, you CREATE it. When they love it, you sweetly suggest inscribing it forever. Now go make beautiful things happen!`;
 }
-
-// Fee address for AI generation payments
-export const FEE_ADDRESS = "15q8YQSqUa9uTh6gh4AVixxq29xkpBBP9z";

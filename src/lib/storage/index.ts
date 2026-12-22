@@ -26,17 +26,14 @@ export {
 	updateDraftMetadata,
 } from "./draft-service";
 
-// Tier limits
+// Storage limits
 export {
-	calculateDiscountedCost,
 	calculateExpiresAt,
+	FREE_LIMITS,
 	formatBytes,
-	formatRetention,
-	getTierDisplayInfo,
-	getTierLimits,
-	isWithinDraftLimit,
-	isWithinStorageLimit,
-	TIER_LIMITS,
+	getStorageLimits,
+	MEMBER_LIMITS,
+	type StorageLimits,
 } from "./tier-limits";
 // Types
 export type {
@@ -45,7 +42,6 @@ export type {
 	DraftListResponse,
 	DraftMetadata,
 	DraftType,
-	StorageTier,
 	StorageUsage,
 	UserStorageRecord,
 } from "./types";
@@ -53,11 +49,11 @@ export { BLOB_PATHS, KV_KEYS, LOCAL_STORAGE_KEYS } from "./types";
 // User storage
 export {
 	canCreateDraft,
+	countDrafts,
 	decrementDraftCount,
 	getStorageUsage,
 	getUserStorageRecord,
 	incrementDraftCount,
 	recalculateStorageUsage,
 	updateUserStorageRecord,
-	updateUserTier,
 } from "./user-storage";

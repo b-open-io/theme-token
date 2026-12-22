@@ -37,7 +37,7 @@ interface CreateDraftInput {
 }
 
 export function useCloudStorage({ type }: UseCloudStorageOptions) {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, postDraft } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const [drafts, setDrafts] = useState<DraftMetadata[]>([]);
@@ -96,14 +96,10 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 			setError(null);
 
 			try {
-				const response = await fetch("/api/drafts", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						userId: ordAddress,
-						type,
-						...input,
-					}),
+				const response = await postDraft({
+					userId: ordAddress,
+					type,
+					...input,
 				});
 
 				if (!response.ok) {
@@ -126,7 +122,7 @@ export function useCloudStorage({ type }: UseCloudStorageOptions) {
 				setLoading(false);
 			}
 		},
-		[isConnected, ordAddress, type],
+		[isConnected, ordAddress, type, postDraft],
 	);
 
 	/**

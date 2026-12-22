@@ -17,7 +17,7 @@ and is **design-gated — do not auto-execute**.
 | 001 | Drop hardcoded Google API key — key-less Fonts metadata endpoint | P1 | S | LOW | — | DONE (executed + reviewed 2026-06-16) |
 | 002 | Delete unauthenticated `/api/test-gateway` debug route | P1 | S | LOW | — | DONE (executed + reviewed 2026-06-16) |
 | 003 | Cron cleanup: fail closed when `CRON_SECRET` unset | P1 | S | LOW | — | DONE (executed + reviewed 2026-06-16) |
-| 004 | Server-side identity proof + payment verification | P1 | L | MED | test baseline | TODO (design-gated — see plan) |
+| 004 | Server-side identity proof + payment verification | P1 | L | MED | test baseline | PARTLY DONE: payments, free generation, admins and member price are checked on the server. Draft ownership and the sandbox routes are left — see plan |
 | 005 | `/r/` registry routes: CDN caching (s-maxage + immutable) | P2 | S | LOW | — | DONE (executed + reviewed 2026-06-16) |
 | 006 | Themes cache: parallelize the N+1 ORDFS fetch | P2 | S | LOW-MED | — | DONE (executed + reviewed 2026-06-16) |
 | 007 | DX baseline: `typecheck` script + `.env.example` + CI | P2 | S | LOW | — | DONE (executed + reviewed 2026-06-16) |
@@ -31,13 +31,13 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (reason) | REJECTED (rational
 ## Dependency notes
 
 - 001/002/003 are mutually independent (different files) and were executed in parallel in isolated worktrees.
-- 004 should be preceded by a test baseline (recommended finding #7 below) so the payment/signature logic ships with tests, and requires the maintainer to resolve its "Decisions required" section before an executor is dispatched.
+- 004 is partly done; its "What is done" section says what is left.
 
 ## Recommended but not yet written as plans (from the audit)
 
 Batches 1–3 covered the original #2/#3/#4/#6/#7/#8(partial)/#9/#10/#11/#12. Remaining:
 
-- **004a / 004b / 004c** — the auth foundation (identity via `bitcoin-auth` + N-free-per-identity + IDOR / payment verify / sandbox gating). Parked on the maintainer's go; 004a is fully specified and unblocked (N is the configurable `FREE_GENERATIONS_PER_IDENTITY`, default 1). Recommend executing 009-on (done) → 004a.
+- **004, the rest** — prove who owns drafts (IDOR) and gate the sandbox preview routes. `isMemberRequest` in `src/lib/server/generation-access.ts` already verifies `bitcoin-auth` tokens and is the place to build on.
 - **Dep dedups (deferred from #8)** — `motion`→`framer-motion` (1 vendored import in `ai-elements/shimmer.tsx`) and `swr`→`@tanstack/react-query` (1 import in `font-mint/ai-generate-tab.tsx`, behavioral — has polling). Small but touch source/vendored/behavioral code, so kept out of the mechanical dep-removal.
 - **Wire `bun test` into CI** — the CI workflow from 007 runs lint + typecheck; add a `bun run test` step now that 009 exists. One-line follow-up.
 - **`@types/bun`** — 009 excluded `**/*.test.ts` from `tsconfig` (so `tsc` doesn't choke on `bun:test`). Adding `@types/bun` (dev) would let `tsc`/CI typecheck the tests too.

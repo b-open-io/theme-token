@@ -19,6 +19,7 @@ import { useSwatchyStore } from "@/components/swatchy/swatchy-store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
+import { getStorageLimits } from "@/lib/storage/tier-limits";
 import type { DraftMetadata } from "@/lib/storage/types";
 
 interface WallpaperDraft {
@@ -34,8 +35,15 @@ interface WallpaperDraft {
 }
 
 export default function MyWallpapersPage() {
-	const { status, connect, addresses, inscribeImage, isInscribing } =
-		useYoursWallet();
+	const {
+		status,
+		connect,
+		addresses,
+		inscribeImage,
+		isInscribing,
+		hasPrismPass,
+	} = useYoursWallet();
+	const limits = getStorageLimits(hasPrismPass);
 	const { openChat, setPendingPrefill } = useSwatchyStore();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
@@ -49,9 +57,7 @@ export default function MyWallpapersPage() {
 
 	const [drafts, setDrafts] = useState<WallpaperDraft[]>([]);
 	const [loading, setLoading] = useState(false);
-	const [usage, setUsage] = useState<{ count: number; limit: number } | null>(
-		null,
-	);
+	const [usage, setUsage] = useState<{ count: number } | null>(null);
 	const [inscribingId, setInscribingId] = useState<string | null>(null);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -245,8 +251,8 @@ export default function MyWallpapersPage() {
 						<h2 className="text-xl font-semibold">My Wallpaper Drafts</h2>
 						<p className="text-sm text-muted-foreground">
 							{usage
-								? `${usage.count}/${usage.limit} drafts saved`
-								: "Wallpapers saved to cloud (30-day retention)"}
+								? `${usage.count}/${limits.draftsPerType} drafts saved`
+								: `Wallpapers saved to cloud (${limits.retentionDays}-day retention)`}
 						</p>
 					</div>
 					<div className="flex items-center gap-2">

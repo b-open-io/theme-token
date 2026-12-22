@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { useTheme } from "@/components/theme-provider";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
+import { generationPrice } from "@/lib/pricing";
 import type { DraftMetadata } from "@/lib/storage/types";
 import {
 	type AspectRatio,
@@ -27,10 +28,6 @@ import {
 	type WallpaperParams,
 	type WallpaperStyle,
 } from "@/lib/wallpaper-engine";
-import {
-	FEE_ADDRESS,
-	WALLPAPER_GENERATION_COST_SATS,
-} from "@/lib/yours-wallet";
 
 const WALLPAPER_DRAFTS_KEY = "theme-token-wallpaper-drafts";
 const MAX_LOCAL_DRAFTS = 20;
@@ -98,7 +95,7 @@ interface WallpaperContextType {
 	// Cloud storage state
 	isCloudEnabled: boolean;
 	isLoadingCloud: boolean;
-	cloudUsage: { count: number; limit: number } | null;
+	cloudUsage: { count: number } | null;
 
 	// Actions
 	generate: () => Promise<void>;
@@ -168,7 +165,6 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 	const [isLoadingCloud, setIsLoadingCloud] = useState(false);
 	const [cloudUsage, setCloudUsage] = useState<{
 		count: number;
-		limit: number;
 	} | null>(null);
 	const hasFetchedCloud = useRef(false);
 
@@ -180,7 +176,15 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 	const [isGalleryCollapsed, setGalleryCollapsed] = useState(false);
 
 	// Wallet
-	const { status, connect, sendPayment, addresses } = useYoursWallet();
+	const {
+		status,
+		connect,
+		payForGeneration,
+		generationFetch,
+		postDraft,
+		hasPrismPass,
+		addresses,
+	} = useYoursWallet();
 	const isConnected = status === "connected";
 	const ordAddress = addresses?.ordAddress;
 	const isCloudEnabled = isConnected && !!ordAddress;
@@ -369,22 +373,18 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 			if (!ordAddress) return false;
 
 			try {
-				const response = await fetch("/api/drafts", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						userId: ordAddress,
-						type: "wallpaper",
-						name: wallpaper.prompt.slice(0, 50) || "Untitled Wallpaper",
-						base64: wallpaper.imageBase64,
-						mimeType: wallpaper.mimeType,
-						metadata: {
-							prompt: wallpaper.prompt,
-							style: wallpaper.style,
-							aspectRatio: wallpaper.aspectRatio,
-							sourceType: "ai",
-						},
-					}),
+				const response = await postDraft({
+					userId: ordAddress,
+					type: "wallpaper",
+					name: wallpaper.prompt.slice(0, 50) || "Untitled Wallpaper",
+					base64: wallpaper.imageBase64,
+					mimeType: wallpaper.mimeType,
+					metadata: {
+						prompt: wallpaper.prompt,
+						style: wallpaper.style,
+						aspectRatio: wallpaper.aspectRatio,
+						sourceType: "ai",
+					},
 				});
 
 				if (!response.ok) {
@@ -416,7 +416,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 				return false;
 			}
 		},
-		[ordAddress, cloudUsage],
+		[ordAddress, cloudUsage, postDraft],
 	);
 
 	// Remove a single wallpaper
@@ -512,16 +512,11 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 
 			if (requirePayment) {
 				setIsPaying(true);
-				const paymentResult = await sendPayment(
-					FEE_ADDRESS,
-					WALLPAPER_GENERATION_COST_SATS,
+				const payment = await payForGeneration(
+					generationPrice("generateWallpaper", { hasPrismPass }),
 				);
 				setIsPaying(false);
-
-				if (!paymentResult) {
-					throw new Error("Payment failed");
-				}
-				paymentTxid = paymentResult.txid;
+				paymentTxid = payment.txid;
 			}
 
 			// Prepare source image if needed
@@ -546,17 +541,13 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 						}
 					: undefined;
 
-			const response = await fetch("/api/generate-wallpaper", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					prompt: params.prompt.trim(),
-					sourceImage,
-					aspectRatio: params.aspectRatio,
-					style: params.style,
-					paymentTxid,
-					themeContext,
-				}),
+			const response = await generationFetch("/api/generate-wallpaper", {
+				prompt: params.prompt.trim(),
+				sourceImage,
+				aspectRatio: params.aspectRatio,
+				style: params.style,
+				paymentTxid,
+				themeContext,
 			});
 
 			if (!response.ok) {
@@ -611,7 +602,9 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 		requirePayment,
 		isConnected,
 		connect,
-		sendPayment,
+		payForGeneration,
+		generationFetch,
+		hasPrismPass,
 		updateAmbientColors,
 		isCloudEnabled,
 		saveToCloud,

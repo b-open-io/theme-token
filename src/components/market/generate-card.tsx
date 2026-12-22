@@ -10,7 +10,7 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { storeRemixTheme } from "@/components/theme-gallery";
 import { Button } from "@/components/ui/button";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
-import { AI_GENERATION_COST_SATS, FEE_ADDRESS } from "@/lib/yours-wallet";
+import { generationPrice } from "@/lib/pricing";
 import type { FilterState } from "./filter-sidebar";
 
 const GENERATION_TIMEOUT_MS = 90_000; // 90 second timeout (AI can be slow)
@@ -79,7 +79,15 @@ function clearPendingPayment() {
 
 export function GenerateCard({ filters }: GenerateCardProps) {
 	const router = useRouter();
-	const { status, connect, sendPayment, isSending } = useYoursWallet();
+	const {
+		status,
+		connect,
+		payForGeneration,
+		generationFetch,
+		hasPrismPass,
+		isSending,
+	} = useYoursWallet();
+	const price = generationPrice("generateTheme", { hasPrismPass });
 	const [state, setState] = useState<GenerationState>("idle");
 	const [prompt, setPrompt] = useState("");
 	const [error, setError] = useState<string | null>(null);
@@ -126,8 +134,6 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 			return;
 		}
 
-		const DEV_BYPASS_PAYMENT = false;
-
 		setError(null);
 		const finalPrompt =
 			stylePrompt || prompt || "Generate a modern, professional theme";
@@ -140,20 +146,12 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 		);
 
 		try {
-			let paymentTxid = existingTxid || "dev-test-bypass";
+			let paymentTxid = existingTxid;
 
-			if (!existingTxid && !DEV_BYPASS_PAYMENT) {
+			if (!paymentTxid) {
 				// Step 1: Process payment
 				setState("paying");
-				const paymentResult = await sendPayment(
-					FEE_ADDRESS,
-					AI_GENERATION_COST_SATS,
-				);
-
-				if (!paymentResult?.txid) {
-					throw new Error("Payment failed or was cancelled");
-				}
-				paymentTxid = paymentResult.txid;
+				paymentTxid = (await payForGeneration(price)).txid;
 
 				// Save payment info BEFORE calling API so we can recover on failure
 				savePendingPayment({
@@ -173,19 +171,18 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 			// Step 2: Generate theme
 			setState("generating");
 
-			const response = await fetch("/api/generate-theme", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
+			const response = await generationFetch(
+				"/api/generate-theme",
+				{
 					prompt: finalPrompt,
 					primaryColor: filters.primaryColor
 						? `oklch(${filters.primaryColor.l.toFixed(3)} ${filters.primaryColor.c.toFixed(3)} ${filters.primaryColor.h.toFixed(1)})`
 						: undefined,
 					radius: filters.radius,
 					paymentTxid,
-				}),
-				signal: controller.signal,
-			});
+				},
+				controller.signal,
+			);
 
 			if (!response.ok) {
 				const data = await response.json();
@@ -307,7 +304,7 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 		return (
 			<>
 				<Sparkles className="h-4 w-4" />
-				Generate ({formatBsv(AI_GENERATION_COST_SATS)} BSV)
+				Generate ({formatBsv(price)} BSV)
 			</>
 		);
 	};
@@ -431,7 +428,7 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 					{getButtonContent()}
 				</Button>
 				<p className="mt-1.5 sm:mt-2 text-center text-[9px] sm:text-[10px] text-muted-foreground">
-					{formatBsv(AI_GENERATION_COST_SATS)} BSV
+					{formatBsv(price)} BSV
 					{/* Subtle recovery link - only visible on hover/focus */}
 					{!pendingPayment && !showRecovery && (
 						<>

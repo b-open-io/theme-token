@@ -21,16 +21,14 @@ export interface PatternDraft {
 }
 
 export function usePatternDrafts() {
-	const { addresses, status } = useYoursWallet();
+	const { addresses, status, postDraft } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const isCloudEnabled = isConnected && !!ordAddress;
 
 	const [drafts, setDrafts] = useState<PatternDraft[]>([]);
 	const [loading, setLoading] = useState(false);
-	const [usage, setUsage] = useState<{ count: number; limit: number } | null>(
-		null,
-	);
+	const [usage, setUsage] = useState<{ count: number } | null>(null);
 	const hasFetched = useRef(false);
 
 	/**
@@ -106,20 +104,16 @@ export function usePatternDrafts() {
 			if (!ordAddress) return null;
 
 			try {
-				const response = await fetch("/api/drafts", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						userId: ordAddress,
-						type: "pattern",
-						name: name || "Untitled Pattern",
-						base64: btoa(svg),
-						mimeType: "image/svg+xml",
-						metadata: {
-							prompt,
-							sourceType: "ai",
-						},
-					}),
+				const response = await postDraft({
+					userId: ordAddress,
+					type: "pattern",
+					name: name || "Untitled Pattern",
+					base64: btoa(svg),
+					mimeType: "image/svg+xml",
+					metadata: {
+						prompt,
+						sourceType: "ai",
+					},
 				});
 
 				if (!response.ok) {
@@ -151,7 +145,7 @@ export function usePatternDrafts() {
 				return null;
 			}
 		},
-		[ordAddress, usage],
+		[ordAddress, usage, postDraft],
 	);
 
 	/**

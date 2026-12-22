@@ -4,7 +4,7 @@
  * Pricing Page - "The Prism Pass"
  *
  * An unconventional pricing page that uses a reality slider
- * to transform between pay-as-you-go (wireframe) and subscriber (holographic) modes.
+ * to transform between pay-as-you-go (wireframe) and member (holographic) modes.
  */
 
 import { AnimatePresence, motion } from "framer-motion";
@@ -12,9 +12,7 @@ import {
 	Bitcoin,
 	ChevronRight,
 	Clock,
-	ExternalLink,
-	Infinity as InfinityIcon,
-	Loader2,
+	HardDrive,
 	Palette,
 	Sparkles,
 	Zap,
@@ -32,12 +30,17 @@ import {
 	useBsvRateContext,
 } from "@/hooks/use-bsv-rate-context";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
+import { formatBsv, PRISM_PASS_DISCOUNT, usdToSatoshis } from "@/lib/pricing";
 import {
-	formatBsv,
-	PRISM_PASS_COLLECTION_ID,
-	PRISM_PASS_USD_PRICE,
-	usdToSatoshis,
-} from "@/lib/pricing";
+	formatPassPeriod,
+	PRISM_PASS,
+	PRISM_PASS_BUY_URL,
+} from "@/lib/prism-pass";
+import {
+	FREE_LIMITS,
+	formatBytes,
+	MEMBER_LIMITS,
+} from "@/lib/storage/tier-limits";
 
 function PerkRow({
 	icon,
@@ -65,16 +68,12 @@ function PerkRow({
 
 function TheArtifact({
 	active,
-	onMint,
-	isMinting,
 	isConnected,
 	onConnect,
 	alreadyOwned,
 	bsvAmount,
 }: {
 	active: boolean;
-	onMint: () => void;
-	isMinting: boolean;
 	isConnected: boolean;
 	onConnect: () => void;
 	alreadyOwned: boolean;
@@ -91,7 +90,7 @@ function TheArtifact({
 				style={{ transformStyle: "preserve-3d" }}
 				className="relative h-[480px] w-full sm:h-[520px]"
 			>
-				{/* Glow effect for subscriber mode */}
+				{/* Glow effect for member mode */}
 				<motion.div
 					animate={{
 						opacity: active ? 0.6 : 0,
@@ -135,11 +134,15 @@ function TheArtifact({
 							</div>
 							<div className="flex items-center justify-between border-b border-border/50 pb-2">
 								<span className="text-muted-foreground">draft_slots</span>
-								<span className="text-foreground">5 per type</span>
+								<span className="text-foreground">
+									{FREE_LIMITS.draftsPerType} per type
+								</span>
 							</div>
 							<div className="flex items-center justify-between border-b border-border/50 pb-2">
 								<span className="text-muted-foreground">retention</span>
-								<span className="text-foreground">30 days</span>
+								<span className="text-foreground">
+									{FREE_LIMITS.retentionDays} days
+								</span>
 							</div>
 							<div className="flex items-center justify-between">
 								<span className="text-muted-foreground">mode</span>
@@ -163,7 +166,7 @@ function TheArtifact({
 					</div>
 				</div>
 
-				{/* BACK: SUBSCRIBER (The Creative View) */}
+				{/* BACK: MEMBER (The Creative View) */}
 				<div
 					className={`absolute inset-0 rounded-3xl border border-primary/30 bg-card/80 p-6 backdrop-blur-xl transition-opacity duration-300 sm:p-8 ${
 						active ? "opacity-100" : "pointer-events-none opacity-0"
@@ -188,22 +191,22 @@ function TheArtifact({
 						{/* Header */}
 						<div className="mb-4">
 							<div className="mb-2 inline-block rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-								NFT MEMBERSHIP
+								MEMBERSHIP
 							</div>
 							<h2 className="bg-gradient-to-r from-primary via-purple-400 to-pink-400 bg-clip-text text-3xl font-bold text-transparent">
-								Prism Pass
+								{PRISM_PASS.name}
 							</h2>
 							<p className="mt-2 text-sm text-muted-foreground">
-								Unlock your creative potential
+								Valid {formatPassPeriod(PRISM_PASS)}
 							</p>
 						</div>
 
-						{/* CTA - Moved to top for conversion */}
+						{/* Price and CTA above the perks for conversion */}
 						<div className="mb-6">
 							{alreadyOwned ? (
 								<>
 									<div className="w-full rounded-lg border border-green-500/30 bg-green-500/10 py-3 text-center">
-										<div className="flex items-center justify-center gap-2 text-green-400">
+										<div className="flex items-center justify-center gap-2 text-green-700 dark:text-green-400">
 											<Sparkles className="h-4 w-4" />
 											<span className="font-medium">Prism Pass Active</span>
 										</div>
@@ -216,70 +219,66 @@ function TheArtifact({
 										<ChevronRight className="h-4 w-4" />
 									</Link>
 								</>
-							) : isConnected ? (
-								<Button
-									size="lg"
-									onClick={onMint}
-									disabled={isMinting}
-									className="w-full gap-2 bg-gradient-to-r from-primary to-purple-600 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-[1.02] disabled:opacity-50"
-								>
-									{isMinting ? (
-										<>
-											<Loader2
-												data-icon="inline-start"
-												className="h-4 w-4 animate-spin"
-											/>
-											Minting...
-										</>
-									) : (
-										<>
-											<Sparkles data-icon="inline-start" className="h-4 w-4" />
-											Mint Pass — ${PRISM_PASS_USD_PRICE}
-										</>
-									)}
-								</Button>
 							) : (
-								<Button
-									size="lg"
-									onClick={onConnect}
-									className="w-full gap-2 bg-gradient-to-r from-primary to-purple-600 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-[1.02]"
-								>
-									<Bitcoin data-icon="inline-start" className="h-4 w-4" />
-									Connect Wallet — ${PRISM_PASS_USD_PRICE}
-								</Button>
+								<>
+									<p className="mb-3 flex items-baseline gap-2">
+										<span className="text-4xl font-bold text-foreground">
+											${PRISM_PASS.usdPrice}
+										</span>
+										{bsvAmount && (
+											<span className="text-xs text-muted-foreground">
+												{bsvAmount}
+											</span>
+										)}
+									</p>
+									{PRISM_PASS_BUY_URL && (
+										<Button
+											size="lg"
+											asChild
+											className="w-full gap-2 bg-gradient-to-r from-primary to-purple-600 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-[1.02]"
+										>
+											<a href={PRISM_PASS_BUY_URL}>
+												<Sparkles
+													data-icon="inline-start"
+													className="h-4 w-4"
+												/>
+												Get {PRISM_PASS.name}
+											</a>
+										</Button>
+									)}
+									{!isConnected && (
+										<Button
+											variant="link"
+											onClick={onConnect}
+											className="mt-1 h-auto p-0 text-xs"
+										>
+											Have a pass? Connect your wallet
+										</Button>
+									)}
+								</>
 							)}
-							{!alreadyOwned && bsvAmount && (
-								<p className="mt-2 text-center text-xs text-muted-foreground/70">
-									{bsvAmount}
-								</p>
-							)}
-							<p className="mt-2 text-center text-xs text-muted-foreground">
-								{alreadyOwned
-									? "Your benefits are active"
-									: "Tradeable NFT on Bitcoin SV"}
-							</p>
 						</div>
 
 						{/* Perks */}
 						<div className="flex-1 space-y-4">
 							<PerkRow
 								icon={<Zap className="h-4 w-4" />}
-								text="50% off AI generations"
+								text={`${PRISM_PASS_DISCOUNT * 100}% off AI generations`}
 								delay={0.1}
 							/>
 							<PerkRow
 								icon={<Palette className="h-4 w-4" />}
-								text="25 drafts per asset type"
+								text={`${MEMBER_LIMITS.draftsPerType} drafts per asset type`}
 								delay={0.15}
 							/>
 							<PerkRow
 								icon={<Clock className="h-4 w-4" />}
-								text="90-day draft retention"
+								text={`${MEMBER_LIMITS.retentionDays}-day draft retention`}
 								delay={0.2}
 							/>
 							<PerkRow
-								icon={<InfinityIcon className="h-4 w-4" />}
-								text="Inscribe to own forever"
+								icon={<HardDrive className="h-4 w-4" />}
+								text={`${formatBytes(MEMBER_LIMITS.blobStorageBytes)} of draft storage`}
 								delay={0.25}
 							/>
 						</div>
@@ -387,49 +386,18 @@ function AmbientBackground({ active }: { active: boolean }) {
 
 function PricingPageInner() {
 	const [active, setActive] = useState(false);
-	const [mintedTxid, setMintedTxid] = useState<string | null>(null);
-	const { status, connect, mintCollectionItem, isInscribing, hasPrismPass } =
-		useYoursWallet();
+	const { status, connect, hasPrismPass } = useYoursWallet();
 	const { rate } = useBsvRateContext();
 
 	const isConnected = status === "connected";
 
 	// Calculate BSV amount from exchange rate
 	const bsvAmount = rate
-		? formatBsv(usdToSatoshis(PRISM_PASS_USD_PRICE, rate))
+		? formatBsv(usdToSatoshis(PRISM_PASS.usdPrice, rate))
 		: null;
 
-	// If user already has a pass, auto-switch to member view and show success
-	const showOwned = isConnected && hasPrismPass && !mintedTxid;
-
-	const handleMint = async () => {
-		if (!isConnected) {
-			toast.error("Please connect your wallet first");
-			return;
-		}
-
-		try {
-			const result = await mintCollectionItem({
-				collectionId: PRISM_PASS_COLLECTION_ID,
-				name: "Prism Pass",
-				traits: [
-					{
-						name: "Duration",
-						value: "Monthly",
-					},
-				],
-			});
-
-			if (result) {
-				setMintedTxid(result.txid);
-				toast.success("Prism Pass minted! Your membership is now active.");
-			}
-		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to mint Prism Pass",
-			);
-		}
-	};
+	// A member sees the pass side, whatever the toggle says
+	const showOwned = isConnected && hasPrismPass;
 
 	const handleConnect = async () => {
 		try {
@@ -506,64 +474,11 @@ function PricingPageInner() {
 				{/* The Artifact */}
 				<TheArtifact
 					active={active || showOwned}
-					onMint={handleMint}
-					isMinting={isInscribing}
 					isConnected={isConnected}
 					onConnect={handleConnect}
 					alreadyOwned={showOwned}
 					bsvAmount={bsvAmount}
 				/>
-
-				{/* Success Message */}
-				<AnimatePresence>
-					{mintedTxid && (
-						<motion.div
-							initial={{ opacity: 0, y: 20 }}
-							animate={{ opacity: 1, y: 0 }}
-							exit={{ opacity: 0, y: -20 }}
-							className="mt-6 rounded-xl border border-green-500/30 bg-green-500/10 p-6 text-center"
-						>
-							<div className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-green-500/20">
-								<Sparkles className="h-6 w-6 text-green-400" />
-							</div>
-							<h2 className="text-lg font-semibold text-green-400">
-								Prism Pass Activated!
-							</h2>
-							<p className="mt-2 text-sm text-muted-foreground">
-								Your membership benefits are now active. Enjoy 50% off AI
-								generations and expanded draft storage.
-							</p>
-							<div className="mt-4 flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
-								<a
-									href={`https://1satordinals.com/outpoint/${mintedTxid}_0`}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-								>
-									View your Pass <ExternalLink className="h-3 w-3" />
-								</a>
-								<span className="hidden text-muted-foreground sm:inline">
-									•
-								</span>
-								<a
-									href={`https://whatsonchain.com/tx/${mintedTxid}`}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
-								>
-									Transaction details <ExternalLink className="h-3 w-3" />
-								</a>
-							</div>
-							<Link
-								href="/studio/theme"
-								className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-							>
-								Start Creating
-								<ChevronRight className="h-4 w-4" />
-							</Link>
-						</motion.div>
-					)}
-				</AnimatePresence>
 
 				{/* Bottom Note */}
 				<motion.div

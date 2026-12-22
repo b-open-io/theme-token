@@ -7,11 +7,14 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import {
+	accessErrorResponse,
+	isMemberRequest,
+} from "@/lib/server/generation-access";
+import { AccessError } from "@/lib/server/payment";
+import {
 	type CreateDraftRequest,
 	createDraft,
 	type DraftType,
-	getStorageUsage,
-	getTierLimits,
 	listDrafts,
 } from "@/lib/storage";
 
@@ -31,10 +34,13 @@ const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
  *   mimeType?: string (required if base64 provided)
  *   metadata?: { prompt?, style?, provider?, model?, aspectRatio?, sourceType?, sourceOrigin? }
  * }
+ *
+ * A request signed by the holder of a Prism Pass gets the member limits.
  */
 export async function POST(request: NextRequest) {
 	try {
-		const body = await request.json();
+		const rawBody = await request.text();
+		const body = JSON.parse(rawBody);
 		const { userId, type, name, data, base64, mimeType, metadata } = body;
 
 		// Validate required fields
@@ -74,10 +80,16 @@ export async function POST(request: NextRequest) {
 
 		const binaryData = base64 ? { base64, mimeType } : undefined;
 
-		const draft = await createDraft(userId, draftRequest, binaryData);
+		const draft = await createDraft(
+			userId,
+			draftRequest,
+			binaryData,
+			await isMemberRequest(request, rawBody),
+		);
 
 		return NextResponse.json({ draft }, { status: 201 });
 	} catch (error) {
+		if (error instanceof AccessError) return accessErrorResponse(error);
 		console.error("Create draft error:", error);
 
 		if (error instanceof Error) {
@@ -120,29 +132,7 @@ export async function GET(request: NextRequest) {
 			);
 		}
 
-		// Get drafts
 		const result = await listDrafts(userId, type, { limit, cursor });
-
-		// Get full storage usage for accurate limits
-		const usage = await getStorageUsage(userId);
-		const tierLimits = getTierLimits(usage.tier);
-
-		// Override usage limits with tier-accurate values
-		// Map type to usage key (themes, wallpapers, patterns, fonts, registries)
-		const typeUsageMap = {
-			theme: usage.usage.themes,
-			wallpaper: usage.usage.wallpapers,
-			pattern: usage.usage.patterns,
-			font: usage.usage.fonts,
-			registry: usage.usage.registries,
-		};
-		const typeUsage = typeUsageMap[type];
-		result.usage = {
-			count: typeUsage.count,
-			limit: tierLimits.draftsPerType ?? Number.POSITIVE_INFINITY,
-			bytesUsed: usage.usage.blob.bytesUsed,
-			bytesLimit: tierLimits.blobStorageBytes,
-		};
 
 		return NextResponse.json(result);
 	} catch (error) {
