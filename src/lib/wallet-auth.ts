@@ -59,7 +59,9 @@ export async function signRequest(
 		key.counterparty ?? "self",
 	);
 	const timestamp = new Date().toISOString();
-	const bodyHash = Utils.toHex(Hash.sha256(Utils.toArray(body, "utf8")));
+	const bodyHash = body
+		? Utils.toHex(Hash.sha256(Utils.toArray(body, "utf8")))
+		: "";
 	const hash = BSM.magicHash(
 		Utils.toArray(`${requestPath}|${timestamp}|${bodyHash}`, "utf8"),
 	);

@@ -181,7 +181,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 		connect,
 		payForGeneration,
 		generationFetch,
-		postDraft,
+		ownerFetch,
 		hasPrismPass,
 		addresses,
 	} = useYoursWallet();
@@ -206,11 +206,10 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 		setIsLoadingCloud(true);
 		try {
 			const params = new URLSearchParams({
-				userId: ordAddress,
 				type: "wallpaper",
 			});
 
-			const response = await fetch(`/api/drafts?${params}`);
+			const response = await ownerFetch(`/api/drafts?${params}`);
 			if (!response.ok) {
 				throw new Error("Failed to fetch cloud drafts");
 			}
@@ -273,7 +272,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 		} finally {
 			setIsLoadingCloud(false);
 		}
-	}, [ordAddress, selectedWallpaperId]);
+	}, [ordAddress, selectedWallpaperId, ownerFetch]);
 
 	// Reset fetch flag when wallet disconnects
 	useEffect(() => {
@@ -373,18 +372,20 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 			if (!ordAddress) return false;
 
 			try {
-				const response = await postDraft({
-					userId: ordAddress,
-					type: "wallpaper",
-					name: wallpaper.prompt.slice(0, 50) || "Untitled Wallpaper",
-					base64: wallpaper.imageBase64,
-					mimeType: wallpaper.mimeType,
-					metadata: {
-						prompt: wallpaper.prompt,
-						style: wallpaper.style,
-						aspectRatio: wallpaper.aspectRatio,
-						sourceType: "ai",
-					},
+				const response = await ownerFetch("/api/drafts", {
+					method: "POST",
+					body: JSON.stringify({
+						type: "wallpaper",
+						name: wallpaper.prompt.slice(0, 50) || "Untitled Wallpaper",
+						base64: wallpaper.imageBase64,
+						mimeType: wallpaper.mimeType,
+						metadata: {
+							prompt: wallpaper.prompt,
+							style: wallpaper.style,
+							aspectRatio: wallpaper.aspectRatio,
+							sourceType: "ai",
+						},
+					}),
 				});
 
 				if (!response.ok) {
@@ -416,7 +417,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 				return false;
 			}
 		},
-		[ordAddress, cloudUsage, postDraft],
+		[ordAddress, cloudUsage, ownerFetch],
 	);
 
 	// Remove a single wallpaper
@@ -426,10 +427,9 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 			if (ordAddress) {
 				try {
 					const params = new URLSearchParams({
-						userId: ordAddress,
 						type: "wallpaper",
 					});
-					await fetch(`/api/drafts/${id}?${params}`, { method: "DELETE" });
+					await ownerFetch(`/api/drafts/${id}?${params}`, { method: "DELETE" });
 
 					// Update usage
 					if (cloudUsage) {
@@ -466,6 +466,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
 			updateAmbientColors,
 			ordAddress,
 			cloudUsage,
+			ownerFetch,
 		],
 	);
 

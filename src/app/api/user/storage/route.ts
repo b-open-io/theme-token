@@ -1,7 +1,7 @@
 /**
  * User Storage API
  *
- * GET /api/user/storage?userId={ordAddress}&pass={outpoint}
+ * GET /api/user/storage?pass={outpoint}
  */
 
 import { type NextRequest, NextResponse } from "next/server";
@@ -12,6 +12,7 @@ import {
 } from "@/lib/server/generation-access";
 import { isOutpoint } from "@/lib/server/pass-check";
 import { AccessError } from "@/lib/server/payment";
+import { notSigned, requestOwner } from "@/lib/server/request-signer";
 import { getStorageUsage } from "@/lib/storage";
 
 /**
@@ -20,17 +21,10 @@ import { getStorageUsage } from "@/lib/storage";
  */
 export async function GET(request: NextRequest) {
 	try {
-		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 
-		if (!userId) {
-			return NextResponse.json(
-				{ error: "userId (ordAddress) is required" },
-				{ status: 400 },
-			);
-		}
-
-		const pass = searchParams.get("pass");
+		const pass = request.nextUrl.searchParams.get("pass");
 		const member = isOutpoint(pass) && !!(await lookUpPass(pass));
 
 		return NextResponse.json({

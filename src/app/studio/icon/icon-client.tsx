@@ -1,6 +1,6 @@
 "use client";
 
-import { Image as ImageIcon, Shapes } from "lucide-react";
+import { Download, Image as ImageIcon, Shapes } from "lucide-react";
 import { useMemo } from "react";
 import { StudioDashboard } from "@/components/studio/studio-dashboard";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,23 @@ import {
 	type IconStudioTab,
 	useIconStudioStore,
 } from "@/lib/stores/icon-studio-store";
+
+async function downloadZip(
+	filename: string,
+	files: Record<string, { data: string; base64?: boolean }>,
+) {
+	const { default: JSZip } = await import("jszip");
+	const zip = new JSZip();
+	for (const [name, { data, base64 = false }] of Object.entries(files)) {
+		zip.file(name, data, { base64 });
+	}
+	const url = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = filename;
+	link.click();
+	URL.revokeObjectURL(url);
+}
 
 function SvgPreview({ svg }: { svg: string }) {
 	return (
@@ -381,6 +398,26 @@ export default function IconStudioPage() {
 											{iconNames.length} icons
 										</p>
 									</div>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() =>
+											downloadZip(
+												"icons.zip",
+												Object.fromEntries(
+													Object.entries(iconSet.generated.iconsByName).map(
+														([name, svg]) => [
+															`${name.replace(/[^\w-]+/g, "-")}.svg`,
+															{ data: svg },
+														],
+													),
+												),
+											)
+										}
+									>
+										<Download data-icon="inline-start" />
+										Download
+									</Button>
 								</div>
 								<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
 									{iconNames.map((name) => {
@@ -436,12 +473,35 @@ export default function IconStudioPage() {
 							</div>
 						) : (
 							<div className="space-y-4">
-								<div>
-									<h2 className="text-lg font-semibold">Generated Favicon</h2>
-									<p className="text-sm text-muted-foreground">
-										SVG + PNG renditions are stored in state for
-										export/inscription flows.
-									</p>
+								<div className="flex items-end justify-between gap-4">
+									<div>
+										<h2 className="text-lg font-semibold">Generated Favicon</h2>
+										<p className="text-sm text-muted-foreground">
+											One SVG and{" "}
+											{Object.keys(favicon.generated.pngBySize).length} PNG
+											sizes
+										</p>
+									</div>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() =>
+											downloadZip("favicon.zip", {
+												"favicon.svg": { data: favicon.generated.svg ?? "" },
+												...Object.fromEntries(
+													Object.entries(favicon.generated.pngBySize).map(
+														([size, data]) => [
+															`favicon-${size}.png`,
+															{ data, base64: true },
+														],
+													),
+												),
+											})
+										}
+									>
+										<Download data-icon="inline-start" />
+										Download
+									</Button>
 								</div>
 								<div className="flex items-center gap-6">
 									<div className="rounded-lg border border-border bg-card p-4">

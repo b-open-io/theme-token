@@ -91,6 +91,7 @@ export function useSwatchyChat() {
 		status: walletStatus,
 		addresses,
 		hasPrismPass,
+		ownerFetch,
 	} = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	// Admins get every paid generation for free (payment skipped client-side).
@@ -149,7 +150,7 @@ export function useSwatchyChat() {
 	// Fetch user storage to check for free generation eligibility
 	useEffect(() => {
 		if (walletStatus === "connected" && ordAddress) {
-			fetch(`/api/user/storage?userId=${ordAddress}`)
+			ownerFetch("/api/user/storage")
 				.then((res) => {
 					if (!res.ok) throw new Error("Failed to check storage usage");
 					return res.json();
@@ -159,7 +160,7 @@ export function useSwatchyChat() {
 				})
 				.catch((err) => console.error("Failed to check storage usage:", err));
 		}
-	}, [walletStatus, ordAddress]);
+	}, [walletStatus, ordAddress, ownerFetch]);
 
 	// The wallet may only be connected once a payment is asked for, and then the
 	// generation can turn out to be free or at the member price.
@@ -781,7 +782,6 @@ export function useSwatchyChat() {
 							radius: args.radius,
 							style: args.style,
 							inspirationImage: themeInspirationRef.current,
-							userId: ordAddress,
 							paymentTxid: txid,
 						});
 
@@ -921,6 +921,9 @@ export function useSwatchyChat() {
 									: state.favicon.prompt) || "",
 							params: {
 								...state.favicon.params,
+								themeColor: getComputedStyle(document.documentElement)
+									.getPropertyValue("--primary")
+									.trim(),
 								...(typeof args.params === "object" && args.params
 									? (args.params as Record<string, unknown>)
 									: {}),
@@ -1008,7 +1011,6 @@ export function useSwatchyChat() {
 								prompt: args.prompt,
 								name: args.name,
 								includeHook: args.includeHook,
-								userId: ordAddress,
 								paymentTxid: txid,
 								attempt,
 								previousErrors,
@@ -1119,7 +1121,6 @@ export function useSwatchyChat() {
 									prompt: args.prompt,
 									name: args.name,
 									variants: args.variants,
-									userId: ordAddress,
 									paymentTxid: txid,
 									attempt,
 									previousErrors,
@@ -1217,7 +1218,6 @@ export function useSwatchyChat() {
 			pathname,
 			setGeneratedIconSet,
 			setGeneratedFavicon,
-			ordAddress,
 			cacheRegistryItem,
 			generationFetch,
 		],

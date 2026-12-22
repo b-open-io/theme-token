@@ -3,6 +3,8 @@
  *
  * POST /api/drafts - Create a new draft
  * GET /api/drafts?type={type} - List drafts by type
+ *
+ * Every request is signed by the wallet whose drafts it is about.
  */
 
 import { type NextRequest, NextResponse } from "next/server";
@@ -11,6 +13,7 @@ import {
 	isMemberRequest,
 } from "@/lib/server/generation-access";
 import { AccessError } from "@/lib/server/payment";
+import { notSigned, requestOwner } from "@/lib/server/request-signer";
 import {
 	type CreateDraftRequest,
 	createDraft,
@@ -26,7 +29,6 @@ const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
  *
  * Body (JSON):
  * {
- *   userId: string (ordAddress)
  *   type: "theme" | "wallpaper" | "pattern" | "font"
  *   name: string
  *   data?: object (for themes, patterns)
@@ -40,17 +42,12 @@ const VALID_TYPES: DraftType[] = ["theme", "wallpaper", "pattern", "font"];
 export async function POST(request: NextRequest) {
 	try {
 		const rawBody = await request.text();
-		const body = JSON.parse(rawBody);
-		const { userId, type, name, data, base64, mimeType, metadata } = body;
+		const userId = requestOwner(request, rawBody);
+		if (!userId) return notSigned();
+		const { type, name, data, base64, mimeType, metadata } =
+			JSON.parse(rawBody);
 
 		// Validate required fields
-		if (!userId || typeof userId !== "string") {
-			return NextResponse.json(
-				{ error: "userId (ordAddress) is required" },
-				{ status: 400 },
-			);
-		}
-
 		if (!type || !VALID_TYPES.includes(type)) {
 			return NextResponse.json(
 				{ error: `Invalid type. Must be one of: ${VALID_TYPES.join(", ")}` },
@@ -107,23 +104,17 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * GET /api/drafts?type={type}&userId={userId}&limit={limit}&cursor={cursor}
+ * GET /api/drafts?type={type}&limit={limit}&cursor={cursor}
  * List drafts by type
  */
 export async function GET(request: NextRequest) {
 	try {
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
 		const type = searchParams.get("type") as DraftType | null;
 		const limit = Number.parseInt(searchParams.get("limit") || "20", 10);
 		const cursor = searchParams.get("cursor") || undefined;
-
-		if (!userId) {
-			return NextResponse.json(
-				{ error: "userId is required" },
-				{ status: 400 },
-			);
-		}
 
 		if (!type || !VALID_TYPES.includes(type)) {
 			return NextResponse.json(

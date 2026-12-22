@@ -41,7 +41,7 @@ export interface RegistryDraft {
 }
 
 export function useRegistryDrafts() {
-	const { addresses, status, postDraft } = useYoursWallet();
+	const { addresses, status, ownerFetch } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const isCloudEnabled = isConnected && !!ordAddress;
@@ -60,11 +60,10 @@ export function useRegistryDrafts() {
 		setLoading(true);
 		try {
 			const params = new URLSearchParams({
-				userId: ordAddress,
 				type: "registry",
 			});
 
-			const response = await fetch(`/api/drafts?${params}`);
+			const response = await ownerFetch(`/api/drafts?${params}`);
 			if (!response.ok) throw new Error("Failed to fetch drafts");
 
 			const data = await response.json();
@@ -102,7 +101,7 @@ export function useRegistryDrafts() {
 		} finally {
 			setLoading(false);
 		}
-	}, [ordAddress]);
+	}, [ordAddress, ownerFetch]);
 
 	// Fetch on wallet connect
 	useEffect(() => {
@@ -127,18 +126,20 @@ export function useRegistryDrafts() {
 				// Serialize the manifest to JSON
 				const _manifestJson = JSON.stringify(manifest);
 
-				const response = await postDraft({
-					userId: ordAddress,
-					type: "registry",
-					name: manifest.name,
-					data: {
-						manifest,
-						paymentTxid,
-						status,
-					},
-					metadata: {
-						sourceType: "ai",
-					},
+				const response = await ownerFetch("/api/drafts", {
+					method: "POST",
+					body: JSON.stringify({
+						type: "registry",
+						name: manifest.name,
+						data: {
+							manifest,
+							paymentTxid,
+							status,
+						},
+						metadata: {
+							sourceType: "ai",
+						},
+					}),
 				});
 
 				if (!response.ok) {
@@ -172,7 +173,7 @@ export function useRegistryDrafts() {
 				return null;
 			}
 		},
-		[ordAddress, usage, postDraft],
+		[ordAddress, usage, ownerFetch],
 	);
 
 	/**
@@ -189,11 +190,9 @@ export function useRegistryDrafts() {
 				const draft = drafts.find((d) => d.id === id);
 				if (!draft) return false;
 
-				const response = await fetch(`/api/drafts/${id}`, {
+				const response = await ownerFetch(`/api/drafts/${id}`, {
 					method: "PATCH",
-					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						userId: ordAddress,
 						type: "registry",
 						data: {
 							manifest: draft.manifest,
@@ -215,7 +214,7 @@ export function useRegistryDrafts() {
 				return false;
 			}
 		},
-		[ordAddress, drafts],
+		[ordAddress, drafts, ownerFetch],
 	);
 
 	/**
@@ -227,11 +226,10 @@ export function useRegistryDrafts() {
 
 			try {
 				const params = new URLSearchParams({
-					userId: ordAddress,
 					type: "registry",
 				});
 
-				const response = await fetch(`/api/drafts/${id}?${params}`, {
+				const response = await ownerFetch(`/api/drafts/${id}?${params}`, {
 					method: "DELETE",
 				});
 
@@ -249,7 +247,7 @@ export function useRegistryDrafts() {
 				return false;
 			}
 		},
-		[ordAddress, usage],
+		[ordAddress, usage, ownerFetch],
 	);
 
 	/**

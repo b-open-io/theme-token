@@ -1,12 +1,15 @@
 /**
  * Single Draft API
  *
- * GET /api/drafts/[id]?type={type}&userId={userId} - Get a draft
- * DELETE /api/drafts/[id]?type={type}&userId={userId} - Delete a draft
+ * GET /api/drafts/[id]?type={type} - Get a draft
+ * DELETE /api/drafts/[id]?type={type} - Delete a draft
  * PATCH /api/drafts/[id] - Update draft metadata
+ *
+ * Every request is signed by the wallet whose draft it is about.
  */
 
 import { type NextRequest, NextResponse } from "next/server";
+import { notSigned, requestOwner } from "@/lib/server/request-signer";
 import {
 	type DraftType,
 	deleteDraft,
@@ -21,22 +24,16 @@ interface RouteParams {
 }
 
 /**
- * GET /api/drafts/[id]?type={type}&userId={userId}
+ * GET /api/drafts/[id]?type={type}
  * Get a single draft
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
 	try {
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 		const { id } = await params;
 		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
 		const type = searchParams.get("type") as DraftType | null;
-
-		if (!userId) {
-			return NextResponse.json(
-				{ error: "userId is required" },
-				{ status: 400 },
-			);
-		}
 
 		if (!type || !VALID_TYPES.includes(type)) {
 			return NextResponse.json(
@@ -59,22 +56,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 }
 
 /**
- * DELETE /api/drafts/[id]?type={type}&userId={userId}
+ * DELETE /api/drafts/[id]?type={type}
  * Delete a draft
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
 	try {
+		const userId = requestOwner(request);
+		if (!userId) return notSigned();
 		const { id } = await params;
 		const { searchParams } = new URL(request.url);
-		const userId = searchParams.get("userId");
 		const type = searchParams.get("type") as DraftType | null;
-
-		if (!userId) {
-			return NextResponse.json(
-				{ error: "userId is required" },
-				{ status: 400 },
-			);
-		}
 
 		if (!type || !VALID_TYPES.includes(type)) {
 			return NextResponse.json(
@@ -105,7 +96,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
  *
  * Body:
  * {
- *   userId: string
  *   type: DraftType
  *   name?: string
  *   prompt?: string
@@ -114,16 +104,11 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
 	try {
+		const rawBody = await request.text();
+		const userId = requestOwner(request, rawBody);
+		if (!userId) return notSigned();
 		const { id } = await params;
-		const body = await request.json();
-		const { userId, type, ...updates } = body;
-
-		if (!userId) {
-			return NextResponse.json(
-				{ error: "userId is required" },
-				{ status: 400 },
-			);
-		}
+		const { type, name, prompt, style } = JSON.parse(rawBody);
 
 		if (!type || !VALID_TYPES.includes(type)) {
 			return NextResponse.json(
@@ -132,7 +117,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 			);
 		}
 
-		const updated = await updateDraftMetadata(userId, type, id, updates);
+		const updated = await updateDraftMetadata(userId, type, id, {
+			...(name !== undefined && { name }),
+			...(prompt !== undefined && { prompt }),
+			...(style !== undefined && { style }),
+		});
 
 		if (!updated) {
 			return NextResponse.json({ error: "Draft not found" }, { status: 404 });

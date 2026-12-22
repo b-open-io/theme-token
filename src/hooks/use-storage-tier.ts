@@ -11,7 +11,7 @@ import type { StorageUsage } from "@/lib/storage/types";
 import { useYoursWallet } from "./use-yours-wallet";
 
 export function useStorageTier() {
-	const { addresses, status, passOutpoint } = useYoursWallet();
+	const { addresses, status, passOutpoint, ownerFetch } = useYoursWallet();
 	const ordAddress = addresses?.ordAddress;
 	const isConnected = status === "connected";
 	const [usage, setUsage] = useState<StorageUsage | null>(null);
@@ -31,9 +31,10 @@ export function useStorageTier() {
 		setError(null);
 
 		try {
-			const params = new URLSearchParams({ userId: ordAddress });
-			if (passOutpoint) params.set("pass", passOutpoint);
-			const response = await fetch(`/api/user/storage?${params}`);
+			const query = passOutpoint
+				? `?${new URLSearchParams({ pass: passOutpoint })}`
+				: "";
+			const response = await ownerFetch(`/api/user/storage${query}`);
 			if (!response.ok) {
 				throw new Error("Failed to fetch storage usage");
 			}
@@ -49,7 +50,7 @@ export function useStorageTier() {
 		} finally {
 			setLoading(false);
 		}
-	}, [isConnected, ordAddress, passOutpoint]);
+	}, [isConnected, ordAddress, passOutpoint, ownerFetch]);
 
 	// Auto-fetch on wallet connect
 	useEffect(() => {

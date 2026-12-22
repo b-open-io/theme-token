@@ -53,7 +53,3 @@ export function formatValidity(validThrough: string): string {
 	}).format(new Date(validThrough));
 	return `through ${end}`;
 }
-
-/** Headers that prove a request comes from a wallet, and from a pass holder. */
-export const AUTH_TOKEN_HEADER = "x-auth-token";
-export const PASS_HEADER = "x-prism-pass";

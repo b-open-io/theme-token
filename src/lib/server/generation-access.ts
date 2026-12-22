@@ -5,7 +5,6 @@
  */
 import { PublicKey, Utils } from "@bsv/sdk";
 import { kv } from "@vercel/kv";
-import { parseAuthToken, verifyAuthToken } from "bitcoin-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminIdentity } from "@/lib/admins";
 import { wantsPremiumModel } from "@/lib/ai-models";
@@ -14,34 +13,26 @@ import {
 	generationPrice,
 	type PricingTool,
 } from "@/lib/pricing";
+import { PRISM_PASS_COLLECTION_ID } from "@/lib/prism-pass";
 import {
 	AUTH_TOKEN_HEADER,
+	IDENTITY_TOKEN_HEADER,
 	PASS_HEADER,
-	PRISM_PASS_COLLECTION_ID,
-} from "@/lib/prism-pass";
+	PASS_TOKEN_HEADER,
+} from "@/lib/request-token";
 import { countDrafts, getUserStorageRecord } from "@/lib/storage";
 import { type HeldPass, isOutpoint, readHeldPass } from "./pass-check";
 import { AccessError, readPayment, requireAccepted } from "./payment";
+import { requestSigner } from "./request-signer";
 
-const TOKEN_MAX_AGE_MINUTES = 10;
-
-/** The public key that signed this request, over its path and body. */
-function signerOfRequest(request: Request, rawBody: string): string | null {
-	const token = request.headers.get(AUTH_TOKEN_HEADER);
-	if (!token) return null;
-	const valid = verifyAuthToken(
-		token,
-		{
-			requestPath: new URL(request.url).pathname,
-			timestamp: new Date().toISOString(),
-			body: rawBody,
-		},
-		TOKEN_MAX_AGE_MINUTES,
-		"utf8",
-		{ maxAgeMinutes: TOKEN_MAX_AGE_MINUTES },
-	);
-	const pubkey = valid && parseAuthToken(token)?.pubkey;
-	if (!pubkey) {
+/** Like `requestSigner`, but refuses a signature that isn't valid. */
+function signerOf(
+	request: Request,
+	header: string,
+	rawBody: string,
+): string | null {
+	const pubkey = requestSigner(request, header, rawBody);
+	if (!pubkey && request.headers.has(header)) {
 		throw new AccessError(401, "The wallet's signature isn't valid.");
 	}
 	return pubkey;
@@ -71,7 +62,7 @@ export async function isMemberRequest(
 ): Promise<boolean> {
 	const outpoint = request.headers.get(PASS_HEADER);
 	if (!outpoint) return false;
-	const signer = signerOfRequest(request, rawBody);
+	const signer = signerOf(request, PASS_TOKEN_HEADER, rawBody);
 	const pass = isOutpoint(outpoint) ? await lookUpPass(outpoint) : null;
 	const signedBy =
 		signer && Utils.toHex(PublicKey.fromString(signer).toHash() as number[]);
@@ -181,14 +172,14 @@ export async function claimGeneration(
 		};
 	}
 
-	const signer = signerOfRequest(request, rawBody);
-	if (isAdminIdentity(signer)) {
+	if (isAdminIdentity(signerOf(request, IDENTITY_TOKEN_HEADER, rawBody))) {
 		return {
 			member: false,
 			complete: async () => {},
 			release: async () => {},
 		};
 	}
+	const signer = signerOf(request, AUTH_TOKEN_HEADER, rawBody);
 	const free =
 		signer && (await claimFree(PublicKey.fromString(signer).toAddress()));
 	if (!free) {

@@ -37,12 +37,17 @@ import { bundleItemsToPackage, publishPackage } from "@/lib/package-builder";
 import { newPaymentSecret, paymentCommitment } from "@/lib/payment-proof";
 import { FEE_ADDRESS } from "@/lib/pricing";
 import {
-	AUTH_TOKEN_HEADER,
-	PASS_HEADER,
 	PRISM_PASS_COLLECTION_ID,
 	passPeriod,
 	periodCounts,
 } from "@/lib/prism-pass";
+import {
+	AUTH_TOKEN_HEADER,
+	IDENTITY_TOKEN_HEADER,
+	PASS_HEADER,
+	PASS_TOKEN_HEADER,
+	signedTarget,
+} from "@/lib/request-token";
 import {
 	getDepositAddress,
 	getIdentityKey,
@@ -154,6 +159,13 @@ interface ActivePass {
 	key: WalletKey;
 }
 
+interface OwnerRequest {
+	method?: "GET" | "POST" | "PATCH" | "DELETE";
+	body?: string;
+	signal?: AbortSignal;
+	headers?: Record<string, string>;
+}
+
 interface WalletContextValue {
 	status: WalletStatus;
 	error: string | null;
@@ -210,16 +222,19 @@ interface WalletContextValue {
 	payForGeneration: (satoshis: number) => Promise<{ txid: string }>;
 	isSending: boolean;
 	/**
-	 * Sends a generation request with proof of its payment (`paymentTxid`), of
-	 * the pass, or of the wallet when it is `FREE_GENERATION`.
+	 * Sends a generation request with proof of its payment (`paymentTxid`), or
+	 * of the wallet alone when it is `FREE_GENERATION`.
 	 */
 	generationFetch: (
 		path: string,
 		body: { paymentTxid: string; [field: string]: unknown },
 		signal?: AbortSignal,
 	) => Promise<Response>;
-	/** Saves a draft, with the member limits when the wallet holds a pass. */
-	postDraft: (body: object) => Promise<Response>;
+	/**
+	 * Fetches one of the user's own drafts, or their storage, signed as theirs.
+	 * What they save counts as a member's when the wallet holds a pass.
+	 */
+	ownerFetch: (path: string, init?: OwnerRequest) => Promise<Response>;
 	addPendingTheme: (theme: ThemeToken, origin: string) => void;
 	/** Inscribe multiple items in a single transaction (multi-output bundle) */
 	inscribeBundle: (items: BundleItem[]) => Promise<BundleInscribeResult | null>;
@@ -744,20 +759,41 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 		[wallet],
 	);
 
-	/** Headers that prove a request is from the pass holder; none without a pass. */
-	const memberHeaders = useCallback(
-		async (path: string, body: string): Promise<Record<string, string>> =>
-			wallet && pass
-				? {
-						[PASS_HEADER]: pass.outpoint,
-						[AUTH_TOKEN_HEADER]: await signRequest(
-							wallet,
-							pass.key,
-							path,
-							body,
-						),
-					}
-				: {},
+	const ownerFetch = useCallback(
+		async (
+			path: string,
+			{ method = "GET", body = "", signal, headers }: OwnerRequest = {},
+		) => {
+			if (!wallet) throw new Error("Wallet not connected");
+			const target = signedTarget(method, path);
+			const proof: Record<string, string> = {
+				[AUTH_TOKEN_HEADER]: await signRequest(
+					wallet,
+					DEPOSIT_KEY,
+					target,
+					body,
+				),
+			};
+			if (pass && method === "POST") {
+				proof[PASS_HEADER] = pass.outpoint;
+				proof[PASS_TOKEN_HEADER] = await signRequest(
+					wallet,
+					pass.key,
+					target,
+					body,
+				);
+			}
+			return fetch(path, {
+				method,
+				headers: {
+					...(body && { "Content-Type": "application/json" }),
+					...headers,
+					...proof,
+				},
+				body: body || undefined,
+				signal,
+			});
+		},
 		[wallet, pass],
 	);
 
@@ -772,21 +808,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			const { paymentTxid } = body;
 			const payment = findPayment(paymentTxid);
 			const rawBody = JSON.stringify({ ...body, payment: payment?.proof });
+			const asAdmin =
+				paymentTxid === FREE_GENERATION && isAdminIdentity(identityKey);
 
-			let proof: Record<string, string> = {};
-			if (paymentTxid === FREE_GENERATION) {
-				proof[AUTH_TOKEN_HEADER] = isAdminIdentity(identityKey)
-					? await signRequestAsIdentity(wallet, path, rawBody)
-					: await signRequest(wallet, DEPOSIT_KEY, path, rawBody);
-			} else {
-				proof = await memberHeaders(path, rawBody);
-			}
-
-			const response = await fetch(path, {
+			const response = await ownerFetch(path, {
 				method: "POST",
-				headers: { "Content-Type": "application/json", ...proof },
 				body: rawBody,
 				signal,
+				headers: asAdmin
+					? {
+							[IDENTITY_TOKEN_HEADER]: await signRequestAsIdentity(
+								wallet,
+								signedTarget("POST", path),
+								rawBody,
+							),
+						}
+					: undefined,
 			});
 			if (response.ok && path === "/api/generate-font") {
 				// The font is made after the answer, and can still fail.
@@ -796,22 +833,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			}
 			return response;
 		},
-		[wallet, identityKey, memberHeaders],
-	);
-
-	const postDraft = useCallback(
-		async (body: object): Promise<Response> => {
-			const rawBody = JSON.stringify(body);
-			return fetch("/api/drafts", {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					...(await memberHeaders("/api/drafts", rawBody)),
-				},
-				body: rawBody,
-			});
-		},
-		[memberHeaders],
+		[wallet, identityKey, ownerFetch],
 	);
 
 	// Add a theme to pending state (optimistic ownership before the indexer
@@ -901,7 +923,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			payForGeneration,
 			isSending,
 			generationFetch,
-			postDraft,
+			ownerFetch,
 			addPendingTheme,
 			inscribeBundle,
 		}),
@@ -929,7 +951,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 			payForGeneration,
 			isSending,
 			generationFetch,
-			postDraft,
+			ownerFetch,
 			addPendingTheme,
 			inscribeBundle,
 		],

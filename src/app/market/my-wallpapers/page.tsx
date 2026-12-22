@@ -42,6 +42,7 @@ export default function MyWallpapersPage() {
 		inscribeImage,
 		isInscribing,
 		hasPrismPass,
+		ownerFetch,
 	} = useYoursWallet();
 	const limits = getStorageLimits(hasPrismPass);
 	const { openChat, setPendingPrefill } = useSwatchyStore();
@@ -68,11 +69,10 @@ export default function MyWallpapersPage() {
 		setLoading(true);
 		try {
 			const params = new URLSearchParams({
-				userId: ordAddress,
 				type: "wallpaper",
 			});
 
-			const response = await fetch(`/api/drafts?${params}`);
+			const response = await ownerFetch(`/api/drafts?${params}`);
 			if (!response.ok) throw new Error("Failed to fetch drafts");
 
 			const data = await response.json();
@@ -124,7 +124,7 @@ export default function MyWallpapersPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [ordAddress]);
+	}, [ordAddress, ownerFetch]);
 
 	// Fetch on connect
 	useEffect(() => {
@@ -147,11 +147,10 @@ export default function MyWallpapersPage() {
 
 		try {
 			const params = new URLSearchParams({
-				userId: ordAddress,
 				type: "wallpaper",
 			});
 
-			const response = await fetch(`/api/drafts/${id}?${params}`, {
+			const response = await ownerFetch(`/api/drafts/${id}?${params}`, {
 				method: "DELETE",
 			});
 

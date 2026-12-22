@@ -26,22 +26,24 @@ The paid generation routes decide on the server who may run them, in
 - **Free generation.** One per wallet (`FREE_GENERATIONS_PER_IDENTITY`), counted
   against the deposit address whose key signed the request.
 - **Admins.** By the identity key that signed the request.
+- **Draft ownership (finding 2).** `/api/drafts`, `/api/drafts/[id]` and
+  `/api/user/storage` work on the drafts of the deposit address whose key signed
+  the request (`src/lib/server/request-signer.ts`). A signature covers the
+  method, path, query and body.
 
 ## What is left
 
-1. **Draft ownership (finding 2).** `/api/drafts`, `/api/drafts/[id]` and
-   `/api/user/storage` still trust the `userId` they are sent, so anyone who
-   knows an address can list, change or delete its drafts. One pass can also
-   lift the limits of more than one address.
-2. **Sandbox routes (finding 3).** `preview-*-sandbox` run for anyone.
-3. **Patterns.** Pattern studio is free, so `generate-pattern` asks for no
+1. **Sandbox routes (finding 3).** `preview-*-sandbox` run for anyone.
+2. **Patterns.** Pattern studio is free, so `generate-pattern` asks for no
    payment. Swatchy still charges for a pattern.
-4. **Swatchy chat.** `/api/swatchy` runs a model for anyone, without a limit.
-5. **New wallets.** Each new wallet gets its free generation, so somebody can
+3. **Swatchy chat.** `/api/swatchy` runs a model for anyone, without a limit.
+4. **New wallets.** Each new wallet gets its free generation, so somebody can
    make wallets to get more.
-6. **Issuer key changes.** The pass check expects one issuer key for the whole
+5. **Issuer key changes.** The pass check expects one issuer key for the whole
    collection. If MintFlow ever signs a later period with another key, the check
    has to follow that change.
+6. **Shared passes.** A pass counts for any wallet whose requests its key signs,
+   so one person can use one pass with two wallets.
 
 The sections below are the original plan.
 
