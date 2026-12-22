@@ -10,10 +10,12 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { storeRemixTheme } from "@/components/theme-gallery";
 import { Button } from "@/components/ui/button";
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
+import { findPayment } from "@/lib/generation-payments";
 import { generationPrice } from "@/lib/pricing";
 import type { FilterState } from "./filter-sidebar";
 
-const GENERATION_TIMEOUT_MS = 90_000; // 90 second timeout (AI can be slow)
+// Longer than the route may run (90 s), so a theme it finishes isn't dropped.
+const GENERATION_TIMEOUT_MS = 100_000;
 const PENDING_PAYMENT_KEY = "theme:pendingPayment";
 
 interface GenerateCardProps {
@@ -58,6 +60,11 @@ function loadPendingPayment(): PendingPayment | null {
 			localStorage.removeItem(PENDING_PAYMENT_KEY);
 			return null;
 		}
+		// Without its proof, or once it is used, a payment can't be resumed
+		if (!findPayment(data.txid)) {
+			localStorage.removeItem(PENDING_PAYMENT_KEY);
+			return null;
+		}
 		// Expire after 1 hour
 		if (Date.now() - data.timestamp > 60 * 60 * 1000) {
 			localStorage.removeItem(PENDING_PAYMENT_KEY);
@@ -94,8 +101,6 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 	const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(
 		null,
 	);
-	const [showRecovery, setShowRecovery] = useState(false);
-	const [recoveryTxid, setRecoveryTxid] = useState("");
 
 	// Check for pending payment on mount
 	useEffect(() => {
@@ -138,12 +143,8 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 		const finalPrompt =
 			stylePrompt || prompt || "Generate a modern, professional theme";
 
-		// Create abort controller for timeout
 		const controller = new AbortController();
-		const timeoutId = setTimeout(
-			() => controller.abort(),
-			GENERATION_TIMEOUT_MS,
-		);
+		let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
 		try {
 			let paymentTxid = existingTxid;
@@ -170,6 +171,7 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 
 			// Step 2: Generate theme
 			setState("generating");
+			timeoutId = setTimeout(() => controller.abort(), GENERATION_TIMEOUT_MS);
 
 			const response = await generationFetch(
 				"/api/generate-theme",
@@ -243,21 +245,6 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 		clearPendingPayment();
 		setPendingPayment(null);
 		setError(null);
-	};
-
-	const handleManualRecovery = () => {
-		const txid = recoveryTxid.trim();
-		if (!txid || txid.length < 60) {
-			toast.error("Invalid TXID", {
-				description: "Please enter a valid transaction ID",
-			});
-			return;
-		}
-		// Use the current prompt or a default
-		const recoveryPrompt = prompt || "Generate a modern, professional theme";
-		handleGenerate(recoveryPrompt, txid);
-		setShowRecovery(false);
-		setRecoveryTxid("");
 	};
 
 	const handleSuggestionClick = (suggestion: string) => {
@@ -429,58 +416,7 @@ export function GenerateCard({ filters }: GenerateCardProps) {
 				</Button>
 				<p className="mt-1.5 sm:mt-2 text-center text-[9px] sm:text-[10px] text-muted-foreground">
 					{formatBsv(price)} BSV
-					{/* Subtle recovery link - only visible on hover/focus */}
-					{!pendingPayment && !showRecovery && (
-						<>
-							{" · "}
-							<button
-								type="button"
-								onClick={() => setShowRecovery(true)}
-								className="text-muted-foreground/60 underline-offset-2 transition-colors hover:text-muted-foreground hover:underline"
-							>
-								recover
-							</button>
-						</>
-					)}
 				</p>
-
-				{/* Manual recovery - clean slide-down */}
-				{showRecovery && !pendingPayment && (
-					<div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-						<div className="flex items-center justify-between">
-							<p className="text-[10px] font-medium text-muted-foreground">
-								Enter payment TX to retry
-							</p>
-							<button
-								type="button"
-								onClick={() => {
-									setShowRecovery(false);
-									setRecoveryTxid("");
-								}}
-								className="text-muted-foreground/50 hover:text-muted-foreground"
-								aria-label="Dismiss payment recovery"
-							>
-								×
-							</button>
-						</div>
-						<input
-							aria-label="Payment transaction ID"
-							type="text"
-							value={recoveryTxid}
-							onChange={(e) => setRecoveryTxid(e.target.value)}
-							placeholder="Transaction ID..."
-							className="w-full rounded border border-border bg-background px-2 py-1.5 font-mono text-[10px] placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none"
-						/>
-						<Button
-							size="sm"
-							onClick={handleManualRecovery}
-							disabled={isProcessing || !recoveryTxid.trim()}
-							className="h-7 w-full text-xs"
-						>
-							Retry Generation
-						</Button>
-					</div>
-				)}
 			</div>
 		</div>
 	);

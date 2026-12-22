@@ -17,6 +17,7 @@ import {
 	isToolValidForPage,
 } from "@/lib/agent/tool-routing";
 import type { ToolName } from "@/lib/agent/tools";
+import { saveFontJob } from "@/lib/generation-payments";
 import { usePatternStore } from "@/lib/pattern-store";
 import { getPrice, PAID_TOOLS, type PricingTool } from "@/lib/pricing";
 import {
@@ -971,9 +972,14 @@ export function useSwatchyChat() {
 						}
 
 						const data = await response.json();
+						saveFontJob({
+							jobId: data.jobId,
+							prompt: String(args.prompt ?? ""),
+							paymentTxid: txid,
+						});
 						setGenerationSuccess(data);
 						return paidToolSuccess(
-							`Font generation started! Payment txid: ${txid}. This is an async process - check back in a few minutes.`,
+							`Font generation started! Payment txid: ${txid}. It takes a few minutes; the font appears in the font studio.`,
 						);
 					} catch (err) {
 						const errorMsg =

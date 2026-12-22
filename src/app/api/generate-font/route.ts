@@ -244,6 +244,8 @@ Generate glyphs for: ${CHARS_TO_GENERATE}`;
 		// Generate font with AI
 		const { output: font } = await generateText({
 			model: modelId,
+			// Ends before the function does, so a slow font still gives its payment back.
+			abortSignal: AbortSignal.timeout(240_000),
 			reasoning: "high",
 			output: Output.object({
 				schema: fontSchema,

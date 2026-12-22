@@ -9,6 +9,7 @@
         "@1sat/client": "^0.2.2",
         "@1sat/react": "^0.1.5",
         "@1sat/templates": "^0.1.4",
+        "@1sat/types": "^0.3.0",
         "@ai-sdk/react": "^4.0.214",
         "@base-ui/react": "^1.10.0",
         "@bsv/sdk": "^4.3.0",

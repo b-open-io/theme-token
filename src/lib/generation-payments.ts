@@ -60,3 +60,18 @@ export function forgetPayment(txid: string) {
 export function setPaymentPending(txid: string, pending: boolean) {
 	write(read().map((p) => (p.txid === txid ? { ...p, pending } : p)));
 }
+
+/** The running font job, kept so the font studio can follow it after a reload. */
+export const FONT_JOB_KEY = "font:activeGeneration";
+
+export function saveFontJob(job: {
+	jobId: string;
+	prompt: string;
+	model?: string;
+	paymentTxid: string;
+}) {
+	localStorage.setItem(
+		FONT_JOB_KEY,
+		JSON.stringify({ ...job, startedAt: Date.now() }),
+	);
+}

@@ -4,6 +4,7 @@ import {
 	type WalletStatus as OneSatWalletStatus,
 	useWallet as useOneSatWallet,
 } from "@1sat/react";
+import { parseMapSubTypeData } from "@1sat/types";
 import type { WalletInterface, WalletOutput } from "@bsv/sdk";
 import { type ThemeToken, validateThemeToken } from "@theme-token/sdk";
 import {
@@ -309,7 +310,7 @@ async function findActivePass(
 	const today = new Date();
 	for (const { outpoint, map } of metas) {
 		if (map?.subType !== "collectionItem") continue;
-		const { traits } = (map.subTypeData ?? {}) as { traits?: unknown };
+		const traits = parseMapSubTypeData(map)?.traits;
 		if (!periodCovers(passPeriod(traits), today)) continue;
 		const key = parseWalletKey(
 			outputs.find((o) => normalizeOutpoint(o.outpoint) === outpoint)
