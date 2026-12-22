@@ -10,7 +10,7 @@
  */
 import { Inscription, MAP, Sigma, SigmaAlgorithm } from "@1sat/templates";
 import { Hash, type Transaction, Utils } from "@bsv/sdk";
-import { passPeriod, periodCovers } from "@/lib/prism-pass";
+import { passPeriod, periodCounts } from "@/lib/prism-pass";
 import { type Chain, chain as mainnet } from "./chain";
 
 export interface HeldPass {
@@ -152,7 +152,7 @@ function stripInscription(script: number[]): string {
 
 /**
  * The pass at `outpoint` if it counts at `at`, or null: not a genuine pass of
- * `root`, for another period, spent, or in a sale. Throws when the chain can't
+ * `root`, for a period that is over, spent, or in a sale. Throws when the chain can't
  * be read, so that is never mistaken for "not a member".
  */
 export async function readHeldPass(
@@ -182,7 +182,7 @@ export async function readHeldPass(
 		return null;
 	}
 	const { collectionId, traits } = item ?? {};
-	if (!periodCovers(passPeriod(traits), at) || !isOutpoint(collectionId)) {
+	if (!periodCounts(passPeriod(traits), at) || !isOutpoint(collectionId)) {
 		return null;
 	}
 

@@ -1,7 +1,7 @@
 /**
- * The Prism Pass: membership for one period at a time. Whoever holds a pass
- * whose `Period` covers today is a member. Browser and server both read this
- * file, so a pass for another year or a month needs no new code.
+ * The Prism Pass: membership from the day you hold it to the end of its
+ * `Period`. Browser and server both read this file, so a pass for another year
+ * or a month needs no new code.
  */
 
 /**
@@ -18,21 +18,20 @@ export const PRISM_PASS_BUY_URL: string | null = null;
 export const PRISM_PASS = {
 	name: "Prism Pass 2027",
 	usdPrice: 4,
-	validFrom: "2027-01-01",
 	validThrough: "2027-12-31",
 } as const;
 
-/** The trait that says when a pass counts: "2027" or "2027-03". */
+/** The trait that names the year or month a pass runs to: "2027" or "2027-03". */
 export const PERIOD_TRAIT = "Period";
 
 const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
 
-/** Whether a period, a year or a month in UTC, contains `at`. */
-export function periodCovers(period: unknown, at: Date): boolean {
+/** Whether a pass for this period, a year or a month in UTC, counts at `at`. */
+export function periodCounts(period: unknown, at: Date): boolean {
 	return (
 		typeof period === "string" &&
 		PERIOD.test(period) &&
-		at.toISOString().startsWith(`${period}-`)
+		at.toISOString().slice(0, period.length) <= period
 	);
 }
 
@@ -46,20 +45,13 @@ export function passPeriod(traits: unknown): string | null {
 		: null;
 }
 
-/** "January 1 – December 31, 2027" */
-export function formatPassPeriod({
-	validFrom,
-	validThrough,
-}: {
-	validFrom: string;
-	validThrough: string;
-}): string {
-	return new Intl.DateTimeFormat("en-US", {
+/** "through December 31, 2027" */
+export function formatValidity(validThrough: string): string {
+	const end = new Intl.DateTimeFormat("en-US", {
 		dateStyle: "long",
 		timeZone: "UTC",
-	})
-		.formatRange(new Date(validFrom), new Date(validThrough))
-		.replace(/\s–\s/, " – ");
+	}).format(new Date(validThrough));
+	return `through ${end}`;
 }
 
 /** Headers that prove a request comes from a wallet, and from a pass holder. */

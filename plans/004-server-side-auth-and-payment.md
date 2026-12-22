@@ -22,7 +22,7 @@ The paid generation routes decide on the server who may run them, in
 - **Member price.** The request names a Prism Pass and is signed with
   `bitcoin-auth` by the key that holds it. `src/lib/server/pass-check.ts` reads
   the pass from the chain: minted in our collection, signed by its issuer, for a
-  period that covers today, unspent. The draft limits use the same check.
+  period that isn't over, unspent. The draft limits use the same check.
 - **Free generation.** One per wallet (`FREE_GENERATIONS_PER_IDENTITY`), counted
   against the deposit address whose key signed the request.
 - **Admins.** By the identity key that signed the request.

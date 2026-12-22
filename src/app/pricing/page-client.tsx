@@ -32,7 +32,7 @@ import {
 import { useYoursWallet } from "@/hooks/use-yours-wallet";
 import { formatBsv, PRISM_PASS_DISCOUNT, usdToSatoshis } from "@/lib/pricing";
 import {
-	formatPassPeriod,
+	formatValidity,
 	PRISM_PASS,
 	PRISM_PASS_BUY_URL,
 } from "@/lib/prism-pass";
@@ -197,7 +197,7 @@ function TheArtifact({
 								{PRISM_PASS.name}
 							</h2>
 							<p className="mt-2 text-sm text-muted-foreground">
-								Valid {formatPassPeriod(PRISM_PASS)}
+								Valid {formatValidity(PRISM_PASS.validThrough)}
 							</p>
 						</div>
 

@@ -178,12 +178,12 @@ describe("Prism Pass check", () => {
 		});
 	});
 
-	test("counts only in its own period, a month as well as a year", async () => {
-		const year = mintFamily({ period: "2028" });
-		expect(await year.check()).toBeNull();
-		expect(
-			await year.check(year.pass, new Date("2028-01-01T00:00:00Z")),
-		).not.toBeNull();
+	test("counts until its period ends, a month as well as a year", async () => {
+		const year = mintFamily({ period: "2027" });
+		const yearAt = (at: string) => year.check(year.pass, new Date(at));
+		expect(await yearAt("2026-12-22T00:00:00Z")).not.toBeNull();
+		expect(await yearAt("2027-12-31T23:59:59Z")).not.toBeNull();
+		expect(await yearAt("2028-01-01T00:00:00Z")).toBeNull();
 
 		const month = mintFamily({ period: "2027-06" });
 		expect(await month.check()).not.toBeNull();

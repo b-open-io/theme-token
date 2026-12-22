@@ -41,7 +41,7 @@ import {
 	PASS_HEADER,
 	PRISM_PASS_COLLECTION_ID,
 	passPeriod,
-	periodCovers,
+	periodCounts,
 } from "@/lib/prism-pass";
 import {
 	getDepositAddress,
@@ -298,8 +298,8 @@ async function categorizeOrdinals(metas: OrdinalMetadata[]): Promise<{
 }
 
 /**
- * The wallet's Prism Pass for today, if it holds one. The index only narrows
- * down which items to ask about; the server decides, with the same check that
+ * The wallet's Prism Pass that counts today, if it holds one. The index only
+ * narrows down which items to ask about; the server decides, with the same check that
  * the discount and the member limits go through.
  */
 async function findActivePass(
@@ -311,7 +311,7 @@ async function findActivePass(
 	for (const { outpoint, map } of metas) {
 		if (map?.subType !== "collectionItem") continue;
 		const traits = parseMapSubTypeData(map)?.traits;
-		if (!periodCovers(passPeriod(traits), today)) continue;
+		if (!periodCounts(passPeriod(traits), today)) continue;
 		const key = parseWalletKey(
 			outputs.find((o) => normalizeOutpoint(o.outpoint) === outpoint)
 				?.customInstructions,

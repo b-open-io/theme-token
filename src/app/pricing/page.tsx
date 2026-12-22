@@ -3,13 +3,13 @@ import type { Graph } from "schema-dts";
 import { JsonLd } from "@/components/json-ld";
 import { PRISM_PASS_DISCOUNT } from "@/lib/pricing";
 import {
-	formatPassPeriod,
+	formatValidity,
 	PRISM_PASS,
 	PRISM_PASS_BUY_URL,
 } from "@/lib/prism-pass";
 import { PricingPageClient } from "./page-client";
 
-const description = `${PRISM_PASS.name} is Theme Token membership: ${PRISM_PASS_DISCOUNT * 100}% off AI generations and more draft storage. $${PRISM_PASS.usdPrice}, valid ${formatPassPeriod(PRISM_PASS)}.`;
+const description = `${PRISM_PASS.name} is Theme Token membership: ${PRISM_PASS_DISCOUNT * 100}% off AI generations and more draft storage. $${PRISM_PASS.usdPrice}, valid ${formatValidity(PRISM_PASS.validThrough)}.`;
 
 export const metadata: Metadata = {
 	title: `${PRISM_PASS.name} | Theme Token Membership`,
