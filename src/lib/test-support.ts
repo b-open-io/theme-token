@@ -24,6 +24,18 @@ mock.module("@vercel/kv", () => ({
 			return "OK";
 		},
 		del: async (key: string) => Number(kvStore.delete(key)),
+		mget: async (...keys: string[]) => keys.map((k) => kvStore.get(k) ?? null),
+		// One key a step, as a store full of other people's drafts would.
+		scan: async (cursor: string, { match }: { match: string }) => {
+			const keys = [...kvStore.keys()];
+			const next = Number(cursor) + 1;
+			return [
+				next < keys.length ? String(next) : "0",
+				keys
+					.slice(next - 1, next)
+					.filter((k) => k.startsWith(match.slice(0, -1))),
+			];
+		},
 		incr: async (key: string) => {
 			const next = Number(kvStore.get(key) ?? 0) + 1;
 			kvStore.set(key, next);

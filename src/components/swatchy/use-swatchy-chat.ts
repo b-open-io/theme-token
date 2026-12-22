@@ -17,6 +17,7 @@ import {
 	isToolValidForPage,
 } from "@/lib/agent/tool-routing";
 import type { ToolName } from "@/lib/agent/tools";
+import { colorToHex } from "@/lib/browser-files";
 import { saveFontJob } from "@/lib/generation-payments";
 import { usePatternStore } from "@/lib/pattern-store";
 import { getPrice, PAID_TOOLS, type PricingTool } from "@/lib/pricing";
@@ -914,19 +915,30 @@ export function useSwatchyChat() {
 					setGenerating(toolName, toolCallId, "Generating your favicon...");
 					try {
 						const state = useIconStudioStore.getState();
+						const params = {
+							...state.favicon.params,
+							...(typeof args.params === "object" && args.params
+								? (args.params as Partial<typeof state.favicon.params>)
+								: {}),
+						};
 						const response = await generationFetch("/api/generate-favicon", {
 							prompt:
 								(typeof args.prompt === "string"
 									? (args.prompt as string)
 									: state.favicon.prompt) || "",
 							params: {
-								...state.favicon.params,
-								themeColor: getComputedStyle(document.documentElement)
-									.getPropertyValue("--primary")
-									.trim(),
-								...(typeof args.params === "object" && args.params
-									? (args.params as Record<string, unknown>)
-									: {}),
+								...params,
+								// Empty fields mean what their placeholders say.
+								foreground: colorToHex(params.foreground || "currentColor"),
+								backgroundColor:
+									params.background === "solid"
+										? colorToHex(params.backgroundColor || "#000000")
+										: "#000000",
+								themeColor: colorToHex(
+									getComputedStyle(document.documentElement).getPropertyValue(
+										"--primary",
+									),
+								),
 							},
 							paymentTxid: txid,
 						});

@@ -87,10 +87,27 @@ describe("favicons", () => {
 		}
 	});
 
-	test("refuses a colour that isn't one", async () => {
+	test("refuses a colour that isn't one before it asks for a drawing", async () => {
+		for (const foreground of [
+			'"/><script>',
+			"notacolor",
+			"transparent",
+			"var(--primary)",
+		]) {
+			await expect(
+				drawFavicon("", { ...style, foreground }, signal),
+			).rejects.toThrow("isn't a colour");
+		}
+		expect(generateText).not.toHaveBeenCalled();
+	});
+
+	test("keeps the colour that was asked for", async () => {
 		answers.push({ paths: [{ d: "M2 2H22V22H2Z", filled: true }] });
-		expect(
-			drawFavicon("", { ...style, foreground: '"/><script>' }, signal),
-		).rejects.toThrow("isn't a colour");
+		const { svg } = await drawFavicon(
+			"",
+			{ ...style, foreground: "rebeccapurple" },
+			signal,
+		);
+		expect(svg).toContain('fill="#663399"');
 	});
 });

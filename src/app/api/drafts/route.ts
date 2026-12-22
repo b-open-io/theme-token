@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * GET /api/drafts?type={type}&limit={limit}&cursor={cursor}
+ * GET /api/drafts?type={type}
  * List drafts by type
  */
 export async function GET(request: NextRequest) {
@@ -113,8 +113,6 @@ export async function GET(request: NextRequest) {
 		if (!userId) return notSigned();
 		const { searchParams } = new URL(request.url);
 		const type = searchParams.get("type") as DraftType | null;
-		const limit = Number.parseInt(searchParams.get("limit") || "20", 10);
-		const cursor = searchParams.get("cursor") || undefined;
 
 		if (!type || !VALID_TYPES.includes(type)) {
 			return NextResponse.json(
@@ -123,7 +121,7 @@ export async function GET(request: NextRequest) {
 			);
 		}
 
-		const result = await listDrafts(userId, type, { limit, cursor });
+		const result = await listDrafts(userId, type);
 
 		return NextResponse.json(result);
 	} catch (error) {

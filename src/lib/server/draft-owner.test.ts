@@ -1,24 +1,8 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { PrivateKey, ProtoWallet, type WalletInterface } from "@bsv/sdk";
 import { AUTH_TOKEN_HEADER, signedTarget } from "@/lib/request-token";
+import { kvStore } from "@/lib/test-support";
 import { DEPOSIT_KEY, signRequest } from "@/lib/wallet-auth";
-
-const store = new Map<string, unknown>();
-mock.module("@vercel/kv", () => ({
-	kv: {
-		get: async (key: string) => store.get(key) ?? null,
-		set: async (key: string, value: unknown) => {
-			store.set(key, value);
-			return "OK";
-		},
-		del: async (key: string) => Number(store.delete(key)),
-		mget: async (...keys: string[]) => keys.map((k) => store.get(k) ?? null),
-		scan: async (_: string, { match }: { match: string }) => [
-			"0",
-			[...store.keys()].filter((k) => k.startsWith(match.slice(0, -1))),
-		],
-	},
-}));
 
 const drafts = await import("@/app/api/drafts/route");
 const oneDraft = await import("@/app/api/drafts/[id]/route");
@@ -68,7 +52,7 @@ let id: string;
 let one: string;
 
 beforeEach(async () => {
-	store.clear();
+	kvStore.clear();
 	const body = JSON.stringify({ type: "theme", name: "Mine", data: { a: 1 } });
 	const response = await send(drafts.POST, "/api/drafts", {
 		method: "POST",
@@ -100,6 +84,37 @@ describe("drafts belong to the wallet that signs", () => {
 		expect(deleted.status).toBe(200);
 	});
 
+	test("the list has all of them, newest first", async () => {
+		const first = kvStore.get(
+			[...kvStore.keys()].find((k) => k.endsWith(id)) ?? "",
+		);
+		const { userId } = first as { userId: string };
+		for (let i = 1; i <= 24; i++) {
+			kvStore.set(`drafts:theme:someone:${i}`, { id: `other-${i}` });
+			kvStore.set(`drafts:theme:${userId}:${i}`, {
+				id: `${i}`,
+				userId,
+				createdAt: i,
+			});
+		}
+		const list = await send(drafts.GET, LIST, { signer: owner });
+		const ids = (await list.json()).drafts.map((d: { id: string }) => d.id);
+		expect(ids).toHaveLength(25);
+		expect(ids.slice(0, 3)).toEqual([id, "24", "23"]);
+	});
+
+	test("the limit counts drafts without content too", async () => {
+		const save = () =>
+			send(drafts.POST, "/api/drafts", {
+				method: "POST",
+				body: JSON.stringify({ type: "theme", name: "Empty" }),
+				signer: owner,
+			});
+		const statuses: number[] = [];
+		for (let i = 0; i < 5; i++) statuses.push((await save()).status);
+		expect(statuses).toEqual([201, 201, 201, 201, 403]);
+	});
+
 	test("another wallet doesn't see them", async () => {
 		const signer = newWallet();
 		const list = await send(drafts.GET, LIST, { signer });
@@ -111,7 +126,7 @@ describe("drafts belong to the wallet that signs", () => {
 	});
 
 	test("naming an address isn't enough", async () => {
-		const { userId } = [...store.values()].find(
+		const { userId } = [...kvStore.values()].find(
 			(value) => (value as { id?: string }).id === id,
 		) as { userId: string };
 		for (const [handler, path, method] of [

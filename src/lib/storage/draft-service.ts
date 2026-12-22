@@ -68,9 +68,9 @@ export async function createDraft(
 		);
 		blobUrl = result.url;
 		sizeBytes = result.size;
-	} else if (request.data) {
+	} else {
 		// For JSON data, calculate size
-		sizeBytes = JSON.stringify(request.data).length;
+		sizeBytes = request.data ? JSON.stringify(request.data).length : 0;
 
 		const canCreate = await canCreateDraft(
 			userId,
@@ -147,29 +147,25 @@ export async function getDraft(
 }
 
 /**
- * List drafts for a user by type
+ * All of a user's drafts of one type, newest first
  */
 export async function listDrafts(
 	userId: string,
 	type: DraftType,
-	options?: {
-		limit?: number;
-		cursor?: string;
-	},
 ): Promise<DraftListResponse> {
-	const limit = options?.limit ?? 20;
-	const prefix = `drafts:${type}:${userId}:`;
-
-	// Scan for all draft keys
-	const keys: string[] = [];
-	const cursor = options?.cursor ?? "0";
-
-	const [nextCursor, foundKeys] = await kv.scan(cursor, {
-		match: `${prefix}*`,
-		count: limit + 1, // Fetch one extra to check for more
-	});
-
-	keys.push(...foundKeys);
+	// A scan step looks at a slice of the whole store, so it takes all of them
+	// to find every draft, and one can turn up twice.
+	const found = new Set<string>();
+	let cursor = "0";
+	do {
+		const [nextCursor, step] = await kv.scan(cursor, {
+			match: `drafts:${type}:${userId}:*`,
+			count: 1000,
+		});
+		cursor = String(nextCursor);
+		for (const key of step) found.add(key);
+	} while (cursor !== "0");
+	const keys = [...found];
 
 	// Fetch all metadata in parallel
 	const drafts: DraftMetadata[] = [];
@@ -206,13 +202,11 @@ export async function listDrafts(
 	const draftKey = `${type}s` as keyof typeof userRecord.draftsCount;
 
 	return {
-		drafts: drafts.slice(0, limit),
+		drafts,
 		usage: {
 			count: userRecord.draftsCount[draftKey],
 			bytesUsed: userRecord.blobBytesUsed,
 		},
-		hasMore: keys.length > limit || nextCursor !== "0",
-		nextCursor: nextCursor !== "0" ? nextCursor : undefined,
 	};
 }
 
@@ -291,7 +285,7 @@ export async function deleteExpiredDrafts(userId: string): Promise<number> {
 	];
 
 	for (const type of types) {
-		const { drafts } = await listDrafts(userId, type, { limit: 100 });
+		const { drafts } = await listDrafts(userId, type);
 		// listDrafts already filters and deletes expired ones
 		// but we can be explicit here
 		for (const draft of drafts) {
@@ -321,7 +315,7 @@ export async function getAllDraftIds(
 	];
 
 	for (const type of types) {
-		const { drafts } = await listDrafts(userId, type, { limit: 100 });
+		const { drafts } = await listDrafts(userId, type);
 		for (const draft of drafts) {
 			results.push({ type, id: draft.id });
 		}
