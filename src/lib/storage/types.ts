@@ -8,7 +8,14 @@
  * - Blockchain: Permanent inscriptions (1Sat Ordinals)
  */
 
-export type DraftType = "theme" | "wallpaper" | "pattern" | "font" | "registry";
+export const DRAFT_TYPES = [
+	"theme",
+	"wallpaper",
+	"pattern",
+	"font",
+	"registry",
+] as const;
+export type DraftType = (typeof DRAFT_TYPES)[number];
 
 /**
  * User storage record stored in Vercel KV

@@ -58,7 +58,7 @@ export const routes: RouteInfo[] = [
 	{
 		path: "/pricing",
 		label: "Pricing",
-		description: "Subscription tiers and pay-as-you-go options",
+		description: "Prism Pass membership and pay-as-you-go prices",
 		category: "main",
 	},
 
